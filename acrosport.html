@@ -165,6 +165,7 @@ main{padding:0 16px 40px;max-width:1500px;margin:0 auto;}
 .badge-S{background:var(--s-bg);color:var(--s);border-color:#b7e2ba;}
 .badge-TB{background:var(--tb-bg);color:var(--tb);border-color:#a9e000;}
 .badge-none{background:#eee;color:#999;}
+.badge-dispense{background:#e9d5ff;color:#581c87;font-size:10px;font-weight:700;min-width:auto;}
 
 /* ===== Tables ===== */
 table{width:100%;border-collapse:collapse;font-size:13px;}
@@ -281,6 +282,7 @@ td.dropTarget:hover{background:var(--brand-light);}
 .tdTier-F{background:var(--f-bg);color:var(--f);font-weight:700;}
 .tdTier-S{background:var(--s-bg);color:var(--s);font-weight:700;}
 .tdTier-TB{background:var(--tb-bg);color:var(--tb);font-weight:700;}
+.cellDispense{background:#f3eafb;color:#7c3aed;font-weight:700;font-size:11.5px;}
 .miniRate{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 7px;border-radius:5px;font-size:13px;font-weight:800;cursor:pointer;margin:2px 0;border:1px solid var(--border);white-space:nowrap;}
 .miniRateLabel{font-weight:700;color:var(--ink);font-size:13px;text-transform:capitalize;letter-spacing:.2px;}
 .ordreBtn{border:1px solid var(--border);background:#fff;border-radius:5px;width:18px;height:18px;line-height:1;font-size:10px;cursor:pointer;padding:0;}
@@ -646,6 +648,14 @@ function tierColorClass(l){ return l? "badge-"+l : "badge-none"; }
 function badgeHtml(l,extra){
   if(!l) return '<span class="badge badge-none">—</span>';
   return '<span class="badge '+tierColorClass(l)+'">'+l+(extra?(" "+extra):"")+'</span>';
+}
+function isEleveDispenseGlobal(c,eid){
+  return c.seances.some(s=>s.dispenses && s.dispenses.includes(eid));
+}
+function badgeOrDispense(cur,dispensed){
+  if(cur) return badgeHtml(cur);
+  if(dispensed) return '<span class="badge badge-dispense" title="Élève dispensé (voir Présence/Groupe)">Dispensé</span>';
+  return badgeHtml(null);
 }
 
 function computeTierFromCount(tiers,count){
@@ -2301,9 +2311,10 @@ function renderGymPanel(cid,c){
   </tr></thead><tbody>
   ${sorted.map(e=>{
     let row = `<td class="nameCell">${e.nomPrenom}</td>`;
+    const disp = isEleveDispenseGlobal(c,e.id);
     agresList.forEach(a=>{
       const cur = c.gym[a.key].resultats[e.id] || null;
-      row += `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;" onclick="App.cycleGymTier('${cid}','${a.key}','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||'—'}</td>`;
+      row += `<td class="${cur?'tdTier-'+cur:(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleGymTier('${cid}','${a.key}','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)${!cur&&disp?' — élève dispensé':''}">${cur||(disp?'Dispensé':'—')}</td>`;
     });
     return `<tr>${row}</tr>`;
   }).join("")}
@@ -2381,6 +2392,9 @@ function renderEvalFinalePanel(cid,c){
   const groupesAvecMembres = ef.groupes.filter(g=>g.membres.length>0);
 
   const rowCells = e=>{
+    const disp = isEleveDispenseGlobal(c,e.id);
+    const dispCell = () => disp ? 'cellDispense' : '';
+    const dispText = txt => disp ? 'Dispensé' : txt;
     const pv = ef.porteurVoltigeur[e.id] || null;
     const ten = ef.tenue[e.id] || null;
     const liai = ef.liaisons[e.id] || null;
@@ -2396,15 +2410,15 @@ function renderEvalFinalePanel(cid,c){
     const noteIndiv = pts + (pv==='oui'?1:0) + (ten==='oui'?1:0);
     return `<td class="nameCell">${e.nomPrenom}</td>
       <td style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
-      <td class="${pv==='oui'?'tdTier-S':pv==='non'?'tdTier-I':''}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':'—'}</td>
-      <td class="${ten==='oui'?'tdTier-S':ten==='non'?'tdTier-I':''}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':'—'}</td>
+      <td class="${pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
+      <td class="${ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
       <td style="text-align:center;font-weight:800;white-space:nowrap;background:var(--brand-light);color:var(--brand-dark);">${noteIndiv%1===0?noteIndiv:noteIndiv.toFixed(1)}/20</td>
-      <td class="${liai?'tdTier-'+liai:''}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','liaisons','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${liai||'—'}</td>
-      <td class="${proj?'tdTier-'+proj:''}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||'—'}</td>
-      <td class="${implShown?'tdTier-'+implShown:''}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||'—'}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
-      <td class="${attShown?'tdTier-'+attShown:''}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','attitudeManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${attShown||'—'}${attShown&&!attManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
+      <td class="${liai?'tdTier-'+liai:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','liaisons','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${liai||dispText('—')}</td>
+      <td class="${proj?'tdTier-'+proj:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||dispText('—')}</td>
+      <td class="${implShown?'tdTier-'+implShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||dispText('—')}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
+      <td class="${attShown?'tdTier-'+attShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','attitudeManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${attShown||dispText('—')}${attShown&&!attManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
       <td style="text-align:center;white-space:nowrap;">${lastSpectateurValue(c,e.id)}/20</td>
-      <td class="${echauf?'tdTier-'+echauf:''}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','echauffement','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${echauf||'—'}</td>`;
+      <td class="${echauf?'tdTier-'+echauf:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','echauffement','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${echauf||dispText('—')}</td>`;
   };
 
   html += `<div class="hint" style="margin:14px 0 10px;">Implication et Attitude sécurité reprennent automatiquement la moyenne des séances (cliquer pour forcer une valeur manuelle). Spectateurs reprend la dernière note de séance.</div>
@@ -2548,8 +2562,9 @@ function renderRecapPanel(cid,c){
             }
           });
         });
+        const gymDisp = isEleveDispenseGlobal(c,e.id);
         ["rouladeAvant","rouladeArriere","trepied","atr"].forEach(k=>{
-          row += `<td>${badgeHtml(c.gym[k].resultats[e.id]||null)}</td>`;
+          row += `<td>${badgeOrDispense(c.gym[k].resultats[e.id]||null,gymDisp)}</td>`;
         });
         return `<tr>${row}</tr>`;
       }).join("")}
