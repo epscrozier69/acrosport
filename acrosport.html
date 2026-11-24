@@ -1953,6 +1953,11 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
     if(s.evalConfig.projetCollectif) domains.push({key:"projetCollectif", label:"Projet collectif"});
   }
 
+  const showFigCols = isOpen("figCols", true);
+  html += `<div class="row" style="margin-bottom:8px;">
+    <button class="btn small" onclick="App.toggleAcc('figCols')">${showFigCols?'🙈 Masquer les figures':'👁️ Afficher les figures'}</button>
+  </div>`;
+
   groupesAvecMembres.forEach((g,gidx)=>{
     const groupFigIds = s.figuresParGroupe[g.id] || [];
     const figColumns = groupFigIds.map(id=>bank.find(f=>f.id===id)).filter(Boolean);
@@ -1968,13 +1973,13 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
     const imgH = Math.round(imgW*0.75);
     html += `<div class="table-wrap evalResultsTable" style="max-height:none;overflow-y:visible;"><table><thead><tr>
       <th style="font-size:15px;font-weight:800;color:${gBorder};white-space:nowrap;"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">GROUPE ${gidx+1}${editableGroups?`<button class="btn small danger" style="padding:1px 6px;font-weight:400;" onclick="App.supprimerGroupe('${cid}','${s.id}','${g.id}')" title="Dissoudre le groupe">🗑</button>`:''}</span></th>
-      ${figColumns.map(f=>`<th draggable="true"
+      ${showFigCols?figColumns.map(f=>`<th draggable="true"
           ondragstart="event.dataTransfer.setData('text/plain','${f.id}')"
           ondragover="event.preventDefault()"
           ondrop="App.handleFigDrop(event,'${cid}','${s.id}','${g.id}','${f.id}')"
           style="cursor:grab;" title="Glisser pour réordonner les figures.">
           <img src="${f.img}" style="width:${imgW}px;height:${imgH}px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 3px;pointer-events:none;">${f.nom}${hideDomains&&figureValeurAuto(f.nom)?`<div style="font-weight:400;font-size:9.5px;">${figureValeurAuto(f.nom)} pt${figureValeurAuto(f.nom)>1?'s':''}</div>`:''}
-        </th>`).join("")}
+        </th>`).join(""):''}
       <th>${hideDomains?'Points':'Figures'}${!hideDomains?`<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;letter-spacing:0;display:block;text-align:center;">${s.evalConfig.nbFigures.tiers[0].min} à valider</span>`:''}</th>
       ${domains.map(d=>`<th style="white-space:normal;min-width:150px;max-width:180px;">${d.label}<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;letter-spacing:0;display:block;text-align:center;">${(s.evalConfig[d.key].criteres||[]).join("<br>")}</span></th>`).join("")}
     </tr></thead><tbody>`;
@@ -1991,6 +1996,7 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
         if(state==="done"||state==="wave"||state==="cross") touched = true;
         if(state==="done"){ count += 1; points += val; }
         else if(state==="wave"){ count += 0.5; points += val*0.5; }
+        if(!showFigCols) return '';
         return `<td class="valcell" style="text-align:center;vertical-align:middle;" onclick="App.toggleValidation('${cid}','${s.id}','${g.id}','${figKey}')" ondblclick="event.stopPropagation();App.resetValidation('${cid}','${s.id}','${g.id}','${figKey}')" title="Clic : cercle → ✓ vert → 〜 orange → ✗ rouge → cercle. Double-clic : enlever le cercle (case vide).">${figStateMarkup(state,gBorder)}</td>`;
       }).join("");
       const figTierCell = hideDomains
