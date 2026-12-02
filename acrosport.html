@@ -335,7 +335,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "02/12/2026-4";
+const APP_BUILD = "02/12/2026-5";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2331,7 +2331,7 @@ function renderGymPanel(cid,c){
     {key:"atr", label:"ATR passager avec pareur"}
   ];
 
-  let html = `<div class="table-wrap evalResultsTable" style="max-height:72vh;"><table><thead><tr>
+  let html = `<div class="table-wrap evalResultsTable" style="max-height:none;overflow-y:visible;"><table><thead><tr>
     <th>Élève</th>
     ${agresList.map(a=>`<th style="white-space:normal;min-width:190px;max-width:230px;">${a.label}<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;letter-spacing:0;display:block;text-align:left;">${gymDefs[a.key].legend.map(o=>`<b>${o.l}</b> ${o.text}`).join("<br>")}</span></th>`).join("")}
   </tr></thead><tbody>
