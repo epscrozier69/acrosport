@@ -304,7 +304,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
     <div class="logo">🤸</div>
     <div>
       <h1>EPS Joliot Curie — Acrosport</h1>
-      <div class="sub">Suivi &amp; évaluation des séances en direct</div>
+      <div class="sub">Suivi &amp; évaluation des séances en direct · <span id="appBuild" style="opacity:.75;"></span></div>
     </div>
   </div>
   <div class="toolbar">
@@ -332,6 +332,10 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 <script>
 "use strict";
+
+// Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
+// À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
+const APP_BUILD = "02/12/2026-1";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3009,6 +3013,10 @@ App.resetAllConfirm = function(){
 /* =========================================================================
    INIT
    ========================================================================= */
+{
+  const elBuild = document.getElementById("appBuild");
+  if(elBuild) elBuild.textContent = "MAJ GitHub " + APP_BUILD;
+}
 render();
 if(getSyncUrl()){
   App.syncPull(false);
