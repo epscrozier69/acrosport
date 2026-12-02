@@ -335,7 +335,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "02/12/2026-1";
+const APP_BUILD = "02/12/2026-4";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2254,7 +2254,7 @@ function renderEvalResultsTable(cid,c,s,embedded){
     <button class="ordreBtn" onclick="event.stopPropagation();App.incrementSpectateur('${cid}','${s.id}','${eid}')" title="Annuler / +1">↺</button>
   </td>`;
 
-  html += `<div class="table-wrap evalResultsTable resultsTable" style="max-height:560px;"><table><thead><tr>
+  html += `<div class="table-wrap evalResultsTable resultsTable" style="max-height:none;overflow-y:visible;"><table><thead><tr>
     <th>GR</th><th>N°</th><th>Nom</th>
     ${domains.map(d=>`<th>${d.label}</th>`).join("")}
     <th>Implication</th><th>Attitude</th><th>Spectateurs</th>
