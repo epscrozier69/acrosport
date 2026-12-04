@@ -1,5 +1,6 @@
 .claude/
 *.json
+!manifest.json
 Fonctionnalites.md
 manuel-utilisateur.md
 specifications-fonctionnelles.md
