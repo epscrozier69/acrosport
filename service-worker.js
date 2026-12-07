@@ -1,10 +1,11 @@
-// Service worker de l'application Acrosport (PWA).
-// Le nom du cache inclut un numéro de version à incrémenter à chaque mise à jour
-// publiée, pour que les tablettes/téléphones récupèrent automatiquement la nouvelle version.
-const CACHE_VERSION = "acrosport-v1";
+// Service worker de l'application Acrosport (PWA hors connexion).
+// Incrémenter CACHE_VERSION à chaque modification de ce fichier ou du shell
+// pour forcer la mise à jour du cache sur les appareils déjà installés.
+const CACHE_VERSION = "acrosport-v2";
+const START_URL = "./acrosport.html";
 const APP_SHELL = [
   "./acrosport.html",
-  "./manifest.json",
+  "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
   "./icon-512-maskable.png"
@@ -12,7 +13,17 @@ const APP_SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_VERSION).then((cache) =>
+      // Chaque ressource est mise en cache séparément : l'échec d'une seule
+      // (ex. réseau instable) ne doit pas empêcher l'installation du reste du shell.
+      Promise.all(
+        APP_SHELL.map((url) =>
+          fetch(url).then((resp) => {
+            if (resp && resp.ok) return cache.put(url, resp);
+          }).catch(() => {})
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -26,28 +37,42 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Page principale : on va chercher la dernière version sur le réseau si possible
-// (pour avoir les dernières données/fonctionnalités), avec repli sur le cache hors-ligne.
-// Reste (manifest, icônes) : cache d'abord, réseau en secours.
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
-  const isAppPage = req.mode === "navigate" || req.url.includes("acrosport.html");
+  // Ne jamais intercepter les requêtes vers une autre origine (ex. synchronisation
+  // Google Apps Script / Carnet de bord) : on laisse le navigateur les gérer normalement.
+  if (new URL(req.url).origin !== self.location.origin) return;
 
-  if (isAppPage) {
-    event.respondWith(
-      fetch(req)
-        .then((resp) => {
-          caches.open(CACHE_VERSION).then((cache) => cache.put(req, resp.clone()));
-          return resp;
-        })
-        .catch(() => caches.match(req).then((resp) => resp || caches.match("./acrosport.html")))
-    );
-    return;
-  }
+  const isNavigation = req.mode === "navigate";
 
+  // Stale-while-revalidate : on répond immédiatement avec le cache si disponible
+  // (affichage instantané, fonctionne hors connexion), tout en rafraîchissant le
+  // cache en arrière-plan dès que le réseau est disponible.
   event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req))
+    caches.open(CACHE_VERSION).then((cache) =>
+      cache.match(req).then((cached) => {
+        const network = fetch(req)
+          .then((resp) => {
+            if (resp && resp.ok) cache.put(req, resp.clone());
+            return resp;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          network; // rafraîchit sans bloquer la réponse
+          return cached;
+        }
+
+        return network.then((resp) => {
+          if (resp) return resp;
+          // Hors connexion et rien en cache pour cette ressource précise :
+          // pour une navigation, on retombe sur la page principale déjà en cache.
+          if (isNavigation) return cache.match(START_URL);
+          return Response.error();
+        });
+      })
+    )
   );
 });
