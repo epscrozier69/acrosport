@@ -343,7 +343,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "07/12/2026-2";
+const APP_BUILD = "08/12/2026-2";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2279,7 +2279,7 @@ function renderEvalResultsTable(cid,c,s,embedded){
     sortStudents(rows.map(r=>r.e)).forEach(sortedE=>{
       const r = rows.find(r=>r.e.id===sortedE.id);
       const gBg = GROUP_BG[r.gidx%GROUP_BG.length], gBorder = GROUP_BORDER[r.gidx%GROUP_BORDER.length];
-      html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};"><td class="grCell" style="background:${gBg};color:${gBorder};">${r.gidx+1}</td><td>${r.mi+1}</td><td class="nameCell">${r.e.nomPrenom}</td>`;
+      html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};"><td class="grCell" style="background:${gBg};color:${gBorder};">${r.gidx+1}</td><td>${r.mi+1}</td><td class="nameCell" style="white-space:nowrap;">${r.e.nomPrenom}</td>`;
       domains.forEach(d=>{
         const t = seanceGroupTier(s,r.e.id,d.key);
         html += `<td class="${t?'tdTier-'+t:''}">${t||'—'}</td>`;
@@ -2302,7 +2302,7 @@ function renderEvalResultsTable(cid,c,s,embedded){
           ${mi+1}
           <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','${s.id}','${g.id}','${mid}',1)" ${mi===g.membres.length-1?'disabled':''} title="Descendre">▼</button>
         </td>
-        <td class="nameCell">${e.nomPrenom}</td>`;
+        <td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>`;
         domains.forEach(d=>{
           const t = seanceGroupTier(s,mid,d.key);
           html += `<td class="${t?'tdTier-'+t:''}">${t||'—'}</td>`;
@@ -2344,7 +2344,7 @@ function renderGymPanel(cid,c){
     ${agresList.map(a=>`<th style="white-space:normal;min-width:190px;max-width:230px;">${a.label}<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;letter-spacing:0;display:block;text-align:left;">${gymDefs[a.key].legend.map(o=>`<b>${o.l}</b> ${o.text}`).join("<br>")}</span></th>`).join("")}
   </tr></thead><tbody>
   ${sorted.map(e=>{
-    let row = `<td class="nameCell">${e.nomPrenom}</td>`;
+    let row = `<td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>`;
     const disp = isEleveDispenseGlobal(c,e.id);
     agresList.forEach(a=>{
       const cur = c.gym[a.key].resultats[e.id] || null;
@@ -2442,7 +2442,7 @@ function renderEvalFinalePanel(cid,c){
     const echauf = ef.echauffement[e.id] || null;
     const pts = efPointsForStudent(c,e.id);
     const noteIndiv = pts + (pv==='oui'?1:0) + (ten==='oui'?1:0);
-    return `<td class="nameCell">${e.nomPrenom}</td>
+    return `<td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>
       <td style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
       <td class="${pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
       <td class="${ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
