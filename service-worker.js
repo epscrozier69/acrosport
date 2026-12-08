@@ -1,7 +1,7 @@
 // Service worker de l'application Acrosport (PWA hors connexion).
 // Incrémenter CACHE_VERSION à chaque modification de ce fichier ou du shell
 // pour forcer la mise à jour du cache sur les appareils déjà installés.
-const CACHE_VERSION = "acrosport-v2";
+const CACHE_VERSION = "acrosport-v3";
 const START_URL = "./acrosport.html";
 const APP_SHELL = [
   "./acrosport.html",
@@ -31,7 +31,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith('acrosport-') && k !== CACHE_VERSION).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
