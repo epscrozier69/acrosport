@@ -344,7 +344,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "09/12/2026-3";
+const APP_BUILD = "09/12/2026-4";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1614,7 +1614,10 @@ App.removeCritere = function(cid,sid,type,idx){
   save(); render();
 };
 
-function groupName(g,idx){ return "Groupe "+(idx+1); }
+// Le numéro d'un groupe est fixe (sa position dans s.groupes, définie en Présence/Groupe) :
+// il ne doit jamais changer selon l'ordre d'affichage (ex. après un tirage au sort).
+function groupOrigIdx(s,g){ return s.groupes.findIndex(x=>x.id===g.id); }
+function groupName(s,g){ const i = groupOrigIdx(s,g); return "Groupe "+(i>=0?i+1:"?"); }
 
 // Tirage au sort de l'ordre de passage des groupes (onglet Eval séance).
 function groupesTries(s,groupes){
@@ -1655,7 +1658,7 @@ function renderTirageAuSort(cid,s){
     const ordered = groupesTries(s,groupes);
     html += `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
         <b style="white-space:nowrap;">🎲 Ordre de passage :</b>
-        ${ordered.map((g,i)=>`<span class="pill" style="background:${GROUP_BORDER[i%GROUP_BORDER.length]};color:#fff;">${groupName(g,i)}</span>`).join("")}
+        ${ordered.map(g=>{const oi=groupOrigIdx(s,g); return `<span class="pill" style="background:${GROUP_BORDER[oi%GROUP_BORDER.length]};color:#fff;">${groupName(s,g)}</span>`;}).join("")}
       </div>
       <span style="display:flex;gap:6px;">
         <button class="btn small" onclick="App.tirageAuSort('${cid}','${s.id}')">🔁 Recommencer</button>
@@ -1692,7 +1695,7 @@ function groupCardInner(cid,s,c,g,idx,editable){
       <span class="eleveChip ${isSel?'selected':''}" style="flex:1;" onclick="event.stopPropagation();${nameOnClick}" title="${nameTitle}">${shortNomPrenom(e)}</span>${editable?`<button class="removeMember" onclick="event.stopPropagation();App.retirerDuGroupe('${cid}','${s.id}','${mid}')" title="Retirer du groupe">✕</button>`:lostBadge}</div>`;
   };
   return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:1px;">
-      <b>${groupName(g,idx)}</b>
+      <b>${groupName(s,g)}</b>
       ${editable?`<button class="btn small danger" style="padding:0 5px;" onclick="event.stopPropagation();App.supprimerGroupe('${cid}','${s.id}','${g.id}')" title="Dissoudre le groupe">🗑</button>`:''}
     </div>
     ${g.membres.map(renderMember).join("")}
@@ -1845,7 +1848,7 @@ function renderFiguresConfig(cid,c,s){
     }).filter(Boolean).join(", ");
     return `<div class="acc nested ${open?'open':''}">
       <div class="acc-head" onclick="App.toggleAcc('${key}',${assignedIds.length===0})">
-        <span class="chev">▶</span><h3>${groupName(g,idx)}${noms ? ` <span style="font-weight:400;color:var(--muted);font-size:11.5px;">— ${noms}</span>` : ''}</h3>
+        <span class="chev">▶</span><h3>${groupName(s,g)}${noms ? ` <span style="font-weight:400;color:var(--muted);font-size:11.5px;">— ${noms}</span>` : ''}</h3>
         <span class="meta">${assignedIds.length} figure(s) choisie(s)</span>
       </div>
       <div class="acc-body">
@@ -2038,7 +2041,8 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
     <button class="btn small" onclick="App.toggleAcc('figCols')">${showFigCols?'🙈 Masquer les figures':'👁️ Afficher les figures'}</button>
   </div>`;
 
-  groupesAvecMembres.forEach((g,gidx)=>{
+  groupesAvecMembres.forEach((g)=>{
+    const gidx = groupOrigIdx(s,g);
     const groupFigIds = s.figuresParGroupe[g.id] || [];
     const figColumns = groupFigIds.map(id=>bank.find(f=>f.id===id)).filter(Boolean);
     const gBg = GROUP_BG[gidx%GROUP_BG.length], gBorder = GROUP_BORDER[gidx%GROUP_BORDER.length];
