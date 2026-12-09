@@ -344,7 +344,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "09/12/2026-4";
+const APP_BUILD = "09/12/2026-5";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2036,9 +2036,9 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
     if(s.evalConfig.projetCollectif) domains.push({key:"projetCollectif", label:"Projet collectif"});
   }
 
-  const showFigCols = isOpen("figCols", true);
+  const showFigCols = isOpen("figCols", false);
   html += `<div class="row" style="margin-bottom:8px;">
-    <button class="btn small" onclick="App.toggleAcc('figCols')">${showFigCols?'🙈 Masquer les figures':'👁️ Afficher les figures'}</button>
+    <button class="btn small" onclick="App.toggleAcc('figCols',false)">${showFigCols?'🙈 Masquer les figures':'👁️ Afficher les figures'}</button>
   </div>`;
 
   groupesAvecMembres.forEach((g)=>{
