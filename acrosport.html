@@ -344,7 +344,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "09/12/2026-1";
+const APP_BUILD = "09/12/2026-2";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2616,8 +2616,12 @@ let cropState = null; // {img, scale, rect, canvas}
 function renderExigences(){
   const n = niveau();
   const bank = n.figuresBank;
-  let html = `<div class="acc open">
-    <div class="acc-head" style="cursor:default;"><h3>🗂️ Banque de figures — ${LEVEL_DEFAULTS[STATE.niveauActif].label}</h3></div>
+  const openBank = isOpen('exigBank',true);
+  const openGrille = isOpen('exigGrille',true);
+  let html = `<div class="acc ${openBank?'open':''}">
+    <div class="acc-head" onclick="App.toggleAcc('exigBank',true)">
+      <span class="chev">▶</span><h3>🗂️ Banque de figures — ${LEVEL_DEFAULTS[STATE.niveauActif].label}</h3>
+    </div>
     <div class="acc-body">
       <div class="hint">Deux façons d'alimenter la banque : importez l'image d'un tableau de figures puis dessinez un cadre (clic-glisser) autour de chaque figure à extraire — l'image reste affichée en permanence (même après extraction ou rechargement) — ou ajoutez directement une ou plusieurs images déjà individuelles.</div>
       <div class="row" style="margin:10px 0;">
@@ -2640,8 +2644,10 @@ function renderExigences(){
     </div>
   </div>
 
-  <div class="acc open">
-    <div class="acc-head" style="cursor:default;"><h3>📐 Grille d'évaluation (image de référence)</h3></div>
+  <div class="acc ${openGrille?'open':''}">
+    <div class="acc-head" onclick="App.toggleAcc('exigGrille',true)">
+      <span class="chev">▶</span><h3>📐 Grille d'évaluation (image de référence)</h3>
+    </div>
     <div class="acc-body">
       <div class="row" style="margin-bottom:10px;">
         <button class="btn" onclick="document.getElementById('hiddenImgInput').dataset.target='grilleEvalImg';document.getElementById('hiddenImgInput').click()">📁 ${n.grilleEvalImg?'Remplacer':'Importer'} la grille d'évaluation</button>
