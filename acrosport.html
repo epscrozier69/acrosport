@@ -344,7 +344,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "08/12/2026-3";
+const APP_BUILD = "09/12/2026-1";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1345,15 +1345,15 @@ function renderSeancesPanel(cid,c){
   let html = `<div class="subTabBar" style="align-items:center;flex-wrap:wrap;">
     <button class="btn primary" onclick="App.creerSeance('${cid}')">+ Nouvelle séance</button>`;
 
+  for(const s of currentSeances) html += seanceTabHtml(s);
+  if(activePast) html += seanceTabHtml(activePast," (archivée)");
+
   if(pastSeances.length){
-    html += `<select style="font-size:13px;font-weight:700;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:${activePast?'var(--brand-light)':'#fff'};color:${activePast?'var(--brand-dark)':'inherit'};cursor:pointer;" onchange="if(this.value)App.setActiveSubTab('${tabKey}',this.value)" title="Séances passées, repliées pour gagner de la place à l'écran">
+    html += `<select style="margin-left:auto;font-size:13px;font-weight:700;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:${activePast?'var(--brand-light)':'#fff'};color:${activePast?'var(--brand-dark)':'inherit'};cursor:pointer;" onchange="if(this.value)App.setActiveSubTab('${tabKey}',this.value)" title="Séances passées, repliées pour gagner de la place à l'écran">
       <option value="" ${!activePast?'selected':''}>📂 Séances passées (${pastSeances.length})</option>
       ${pastSeances.map(s=>`<option value="${s.id}" ${activeId===s.id?'selected':''}>Séance ${s.numero} — ${s.date||''}</option>`).join("")}
     </select>`;
   }
-
-  for(const s of currentSeances) html += seanceTabHtml(s);
-  if(activePast) html += seanceTabHtml(activePast," (archivée)");
 
   html += `</div>`;
   const s = c.seances.find(sv=>sv.id===activeId);
