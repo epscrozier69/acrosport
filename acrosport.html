@@ -344,7 +344,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "09/12/2026-2";
+const APP_BUILD = "09/12/2026-3";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1615,6 +1615,56 @@ App.removeCritere = function(cid,sid,type,idx){
 };
 
 function groupName(g,idx){ return "Groupe "+(idx+1); }
+
+// Tirage au sort de l'ordre de passage des groupes (onglet Eval séance).
+function groupesTries(s,groupes){
+  const order = s.tirageOrdre;
+  if(!order || order.length===0) return groupes;
+  return groupes.slice().sort((a,b)=>{
+    const ia = order.indexOf(a.id), ib = order.indexOf(b.id);
+    if(ia===-1 && ib===-1) return 0;
+    if(ia===-1) return 1;
+    if(ib===-1) return -1;
+    return ia-ib;
+  });
+}
+App.tirageAuSort = function(cid,sid){
+  const s = findSeance(cid,sid);
+  const ids = s.groupes.filter(g=>g.membres.length>0).map(g=>g.id);
+  for(let i=ids.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [ids[i],ids[j]] = [ids[j],ids[i]];
+  }
+  s.tirageOrdre = ids;
+  save(); render();
+};
+App.annulerTirage = function(cid,sid){
+  const s = findSeance(cid,sid);
+  delete s.tirageOrdre;
+  save(); render();
+};
+function renderTirageAuSort(cid,s){
+  const groupes = s.groupes.filter(g=>g.membres.length>0);
+  if(groupes.length<2) return "";
+  const has = s.tirageOrdre && s.tirageOrdre.length>0;
+  let html = `<div class="hint" style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">`;
+  if(!has){
+    html += `<span>🎲 Tirez au sort l'ordre de passage des groupes.</span>
+      <button class="btn small primary" onclick="App.tirageAuSort('${cid}','${s.id}')">🎲 Tirage au sort</button>`;
+  } else {
+    const ordered = groupesTries(s,groupes);
+    html += `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <b style="white-space:nowrap;">🎲 Ordre de passage :</b>
+        ${ordered.map((g,i)=>`<span class="pill" style="background:${GROUP_BORDER[i%GROUP_BORDER.length]};color:#fff;">${groupName(g,i)}</span>`).join("")}
+      </div>
+      <span style="display:flex;gap:6px;">
+        <button class="btn small" onclick="App.tirageAuSort('${cid}','${s.id}')">🔁 Recommencer</button>
+        <button class="btn small danger" onclick="App.annulerTirage('${cid}','${s.id}')">✖ Annuler</button>
+      </span>`;
+  }
+  html += `</div>`;
+  return html;
+}
 function shortNomPrenom(e){
   const nom = (e.nom||"").trim();
   const firstWord = nom.split(/\s+/)[0] || nom;
@@ -1751,6 +1801,7 @@ function renderSeanceContent(cid,c,s){
   }
 
   if(section==="figures"){
+    html += renderTirageAuSort(cid,s);
     html += phase==='evaluation' ? renderUnifiedEvalTable(cid,c,s,false,true,false) : renderFiguresLive(cid,c,s,true);
   }
 
@@ -1903,7 +1954,7 @@ function renderFiguresLive(cid,c,s,embedded){
   const colspan = 1+assignedFigs.length+(assignedFigs.length?1:0);
   html += `<div class="table-wrap valTable" style="max-height:none;overflow-y:visible;"><table><thead><tr><th>Groupe</th>
     ${assignedFigs.map(f=>`<th><img src="${f.img}" style="width:${imgW}px;height:${imgH}px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 3px;">${f.nom}</th>`).join("")}${assignedFigs.length?'<th>Évaluées</th>':''}</tr></thead><tbody>
-    ${s.groupes.map((g,idx)=>`<tr>${renderGroupCell(cid,s,c,g,idx,false)}
+    ${groupesTries(s,s.groupes).map((g,idx)=>`<tr>${renderGroupCell(cid,s,c,g,idx,false)}
       ${assignedFigs.map(f=>renderFigureCell(cid,c,s,g,f)).join("")}
       ${assignedFigs.length?`<td><b>${countValidations(s,g.id)}</b></td>`:''}
     </tr>`).join("")}
@@ -1966,7 +2017,7 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
   if(editableGroups===undefined) editableGroups = true;
   if(!s.evalConfig) return "";
   const bank = niveau().figuresBank;
-  const groupesAvecMembres = s.groupes.filter(g=>g.membres.length>0);
+  const groupesAvecMembres = groupesTries(s,s.groupes.filter(g=>g.membres.length>0));
   const key = "figuresEval_"+s.id;
   let html = embedded ? "" : sectionTitle(key,"FIGURES & ÉVALUATION — cliquez pour valider / noter",true);
   if(!embedded && !sectionOpen(key,true)) return html;
