@@ -344,7 +344,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "09/12/2026-5";
+const APP_BUILD = "09/12/2026-6";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2041,13 +2041,20 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
     <button class="btn small" onclick="App.toggleAcc('figCols',false)">${showFigCols?'🙈 Masquer les figures':'👁️ Afficher les figures'}</button>
   </div>`;
 
+  if(!hideDomains){
+    html += `<div class="hint" style="margin-bottom:10px;">
+      <b>Figures</b> — ${s.evalConfig.nbFigures.tiers[0].min} à valider
+      ${domains.map(d=>` · <b>${d.label}</b> — ${(s.evalConfig[d.key].criteres||[]).join(", ")}`).join("")}
+    </div>`;
+  }
+
   groupesAvecMembres.forEach((g)=>{
     const gidx = groupOrigIdx(s,g);
     const groupFigIds = s.figuresParGroupe[g.id] || [];
     const figColumns = groupFigIds.map(id=>bank.find(f=>f.id===id)).filter(Boolean);
     const gBg = GROUP_BG[gidx%GROUP_BG.length], gBorder = GROUP_BORDER[gidx%GROUP_BORDER.length];
 
-    html += `<div style="margin-bottom:18px;background:${gBg};border-left:5px solid ${gBorder};border-radius:10px;padding:10px 12px 12px;">`;
+    html += `<div style="margin-bottom:10px;background:${gBg};border-left:5px solid ${gBorder};border-radius:10px;padding:7px 10px 8px;">`;
 
     if(figColumns.length===0){
       html += `<div class="hint" style="margin-bottom:8px;">Aucune figure choisie pour ce groupe — sélectionnez-les dans l'onglet « ⚙️ Paramétrage ».</div>`;
@@ -2064,8 +2071,8 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
           style="cursor:grab;" title="Glisser pour réordonner les figures.">
           <img src="${f.img}" style="width:${imgW}px;height:${imgH}px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 3px;pointer-events:none;">${f.nom}${hideDomains&&figureValeurAuto(f.nom)?`<div style="font-weight:400;font-size:9.5px;">${figureValeurAuto(f.nom)} pt${figureValeurAuto(f.nom)>1?'s':''}</div>`:''}
         </th>`).join(""):''}
-      <th>${hideDomains?'Points':'Figures'}${!hideDomains?`<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;letter-spacing:0;display:block;text-align:center;">${s.evalConfig.nbFigures.tiers[0].min} à valider</span>`:''}</th>
-      ${domains.map(d=>`<th style="white-space:normal;min-width:150px;max-width:180px;">${d.label}<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;letter-spacing:0;display:block;text-align:center;">${(s.evalConfig[d.key].criteres||[]).join("<br>")}</span></th>`).join("")}
+      <th>${hideDomains?'Points':'Figures'}</th>
+      ${domains.map(d=>`<th style="white-space:nowrap;">${d.label}</th>`).join("")}
     </tr></thead><tbody>`;
 
     const v = s.validations[g.id] || {};
