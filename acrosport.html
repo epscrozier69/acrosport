@@ -321,6 +321,8 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
   <div class="toolbar">
     <span id="saveIndicator"></span>
     <span id="syncIndicator" style="font-size:11px;opacity:.9;"></span>
+    <button class="btn" id="backupReminder" style="display:none;background:#f59e0b;border-color:#d97706;color:#1f2937;font-weight:800;" onclick="App.exportData()">⚠️ Sauvegarde à faire</button>
+    <button class="btn ghost" onclick="App.openProtectionModal()">🛡️ Protection</button>
     <button class="btn ghost" onclick="App.openSettingsModal()">⚙️ Paramètres</button>
     <button class="btn ghost" onclick="App.exportData()">⬇️ Exporter</button>
     <button class="btn ghost" onclick="App.importDataFile()">⬆️ Importer</button>
@@ -346,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "16/12/2026-4";
+const APP_BUILD = "16/12/2026-5";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -455,6 +457,18 @@ const SHEET_URL_DEFAULT = "https://docs.google.com/spreadsheets/d/1bQy3r9rG96hfv
    ========================================================================= */
 const STORAGE_KEY = "acrosportState_v1";
 
+// Sauvegarde de protection (même principe que dans l'application « Carnet de bord ») :
+// copies automatiques horodatées dans IndexedDB (distinct du localStorage), consultables
+// et restaurables depuis « 🛡️ Protection », en plus de la synchronisation cloud et de
+// l'export/import JSON manuel.
+const BK_DB = "acro_backups", BK_STORE = "snaps";
+const BK_EVERY_MS = 10*60*1000;
+const BK_EXPORT_KEY = "acrosportLastExport";
+const BK_REMIND_MS = 7*24*3600*1000;
+const BK_PREV_KEY = "acrosportStatePrev";
+let bkLastAt = 0, bkDirty = false, bkSaveAlerted = false;
+let bkQueue = Promise.resolve();
+
 function freshState(){
   return {
     niveauActif: "4eme",
@@ -481,22 +495,36 @@ function loadState(){
 
 let saveTimer=null;
 function save(){
+  STATE.lastModified = Date.now();
+  STATE.rev = (STATE.rev||0) + 1; // compteur de révision, insensible au décalage d'horloge entre appareils
+  const json = JSON.stringify(STATE);
   try{
-    STATE.lastModified = Date.now();
-    STATE.rev = (STATE.rev||0) + 1; // compteur de révision, insensible au décalage d'horloge entre appareils
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE));
-    const el = document.getElementById("saveIndicator");
-    if(el){
-      const t = new Date();
-      el.textContent = "💾 Enregistré " + t.getHours().toString().padStart(2,"0")+":"+t.getMinutes().toString().padStart(2,"0");
-    }
-    scheduleSyncPush();
+    localStorage.setItem(STORAGE_KEY, json);
   }catch(e){
-    console.error("Erreur de sauvegarde", e);
-    const el = document.getElementById("saveIndicator");
-    if(el) el.textContent = "⚠️ Sauvegarde impossible (espace plein)";
-    alert("⚠️ Impossible d'enregistrer : l'espace de stockage du navigateur est plein (probablement à cause des images importées).\n\nPensez à exporter vos données puis à supprimer quelques figures ou images volumineuses.");
+    // Mémoire pleine : on libère la copie "avant synchro" (déjà gardée dans IndexedDB) et on réessaie.
+    try{
+      localStorage.removeItem(BK_PREV_KEY);
+      localStorage.setItem(STORAGE_KEY, json);
+    }catch(e2){
+      console.error("Erreur de sauvegarde", e2);
+      bkSnapshot("enregistrement impossible", json);
+      const el = document.getElementById("saveIndicator");
+      if(el) el.textContent = "⚠️ Sauvegarde impossible (espace plein)";
+      if(!bkSaveAlerted){
+        bkSaveAlerted = true;
+        alert("⚠️ Impossible d'enregistrer : l'espace de stockage du navigateur est plein (probablement à cause des images importées).\n\nUne copie de secours vient d'être gardée (onglet « 🛡️ Protection »). Exportez vos données puis supprimez quelques figures ou images volumineuses.");
+      }
+      return;
+    }
   }
+  const el = document.getElementById("saveIndicator");
+  if(el){
+    const t = new Date();
+    el.textContent = "💾 Enregistré " + t.getHours().toString().padStart(2,"0")+":"+t.getMinutes().toString().padStart(2,"0");
+  }
+  bkDirty = true;
+  if(Date.now()-bkLastAt >= BK_EVERY_MS) bkSnapshot("automatique", json);
+  scheduleSyncPush();
 }
 
 // Sauvegarde locale pour les préférences d'affichage uniquement (onglet actif, panneaux repliés) :
@@ -596,6 +624,7 @@ App.syncPull = function(manual){
           const proceed = confirm("⚠️ Les données reçues du cloud contiennent moins de classes ("+remoteCount+") que vos données locales ("+localCount+").\n\nRemplacer quand même vos données locales par celles du cloud ?\n\nConseil : cliquez sur Annuler, puis sur « ☁️⬆️ Envoyer maintenant » pour plutôt écraser le cloud avec vos données locales (plus complètes).");
           if(!proceed) return;
         }
+        snapshotLocalBeforeOverwrite();
         STATE = remote;
         try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); }catch(e){}
         render();
@@ -618,7 +647,8 @@ App.syncForcePull = function(){
     .then(remote=>{
       if(!remote || !remote.niveaux){ App.updateSyncStatus("⚠️ Aucune donnée distante à récupérer."); return; }
       const localCount = countClasses(STATE), remoteCount = countClasses(remote);
-      if(!confirm("Remplacer TOUTES les données de cet appareil par celles du cloud ?\n\nCloud : "+remoteCount+" classe(s)\nCet appareil : "+localCount+" classe(s)\n\nCette action est irréversible sur cet appareil.")) return;
+      if(!confirm("Remplacer TOUTES les données de cet appareil par celles du cloud ?\n\nCloud : "+remoteCount+" classe(s)\nCet appareil : "+localCount+" classe(s)\n\nUne copie de secours de cet appareil sera gardée (onglet « 🛡️ Protection »).")) return;
+      snapshotLocalBeforeOverwrite();
       STATE = remote;
       try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); }catch(e){}
       render();
@@ -626,6 +656,164 @@ App.syncForcePull = function(){
     })
     .catch(()=>{ App.updateSyncStatus("⚠️ Synchronisation impossible (connexion ou URL invalide)"); });
 };
+
+/* =========================================================================
+   PROTECTION DES DONNÉES (sauvegarde de protection)
+   Copies automatiques horodatées dans IndexedDB (distinct du localStorage et du cloud),
+   consultables et restaurables depuis « 🛡️ Protection ». Une copie vide ne remplace
+   jamais une copie remplie. Mêmes principes que dans l'application « Carnet de bord ».
+   ========================================================================= */
+function bkOpen(){
+  return new Promise((ok,ko)=>{
+    const r = indexedDB.open(BK_DB, 1);
+    r.onupgradeneeded = ()=> r.result.createObjectStore(BK_STORE, {keyPath:"ts"});
+    r.onsuccess = ()=> ok(r.result);
+    r.onerror = ()=> ko(r.error);
+  });
+}
+function bkList(){
+  return bkOpen().then(db=>new Promise((ok,ko)=>{
+    const r = db.transaction(BK_STORE).objectStore(BK_STORE).getAll();
+    r.onsuccess = ()=>{ db.close(); ok(r.result.sort((a,b)=>b.ts-a.ts)); };
+    r.onerror = ()=>{ db.close(); ko(r.error); };
+  })).catch(()=>[]);
+}
+function bkHasData(json){
+  try{ return countClasses(JSON.parse(json))>0; }catch(e){ return false; }
+}
+// À garder : les 10 copies les plus récentes + la dernière de chacun des 30 derniers jours.
+function bkToDelete(list){
+  const days = new Set(), out = [];
+  list.forEach((s,i)=>{
+    const d = new Date(s.ts).toDateString();
+    const lastOfDay = !days.has(d);
+    days.add(d);
+    if(i<10 || (lastOfDay && days.size<=30)) return;
+    out.push(s.ts);
+  });
+  return out;
+}
+// json est capturé tout de suite, l'écriture est faite ensuite, dans l'ordre.
+function bkSnapshot(reason, json){
+  if(json===undefined){ try{ json = localStorage.getItem(STORAGE_KEY); }catch(e){} }
+  if(!json || !bkHasData(json)) return bkQueue;
+  bkLastAt = Date.now(); bkDirty = false;
+  bkQueue = bkQueue.then(async ()=>{
+    const list = await bkList();
+    if(list.length && list[0].json===json) return;
+    const rec = {ts: Math.max(Date.now(), list.length?list[0].ts+1:0), reason, classes: countClasses(JSON.parse(json)), json};
+    const db = await bkOpen();
+    await new Promise((ok,ko)=>{
+      const tx = db.transaction(BK_STORE,"readwrite");
+      const store = tx.objectStore(BK_STORE);
+      store.put(rec);
+      bkToDelete([rec, ...list]).forEach(ts=>store.delete(ts));
+      tx.oncomplete = ()=>{ db.close(); ok(); };
+      tx.onerror = tx.onabort = ()=>{ db.close(); ko(tx.error); };
+    });
+  }).catch(e=>console.warn("backup failed", e));
+  return bkQueue;
+}
+function bkLastExport(){ try{ return Number(localStorage.getItem(BK_EXPORT_KEY))||0; }catch(e){ return 0; } }
+function bkUpdateReminder(){
+  const btn = document.getElementById("backupReminder");
+  if(!btn) return;
+  const due = countClasses(STATE)>0 && Date.now()-bkLastExport() > BK_REMIND_MS;
+  btn.style.display = due ? "inline-flex" : "none";
+}
+function bkDate(ts){ return new Date(ts).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); }
+
+App.openProtectionModal = async function(){
+  await bkSnapshot("automatique");
+  let list = [], persisted = false;
+  try{ list = await bkList(); }catch(e){}
+  try{ persisted = !!(navigator.storage && navigator.storage.persisted && await navigator.storage.persisted()); }catch(e){}
+  const last = bkLastExport();
+  const syncOn = !!getSyncUrl();
+  const hasUndo = (()=>{ try{ return !!localStorage.getItem(BK_PREV_KEY); }catch(e){ return false; } })();
+  openModal(`
+    <div class="modalHead"><h3>🛡️ Protection des données</h3><button class="modalClose" onclick="App.closeModal()">✕</button></div>
+    <div class="modalBody">
+      <div class="hint" style="margin-bottom:10px;">
+        ${persisted?"✅ Stockage protégé : la tablette ne supprimera pas les données toute seule pour faire de la place.":"⚠️ Stockage non garanti : installez l'application sur l'écran d'accueil, puis rouvrez-la."}<br>
+        ${last?"Dernière sauvegarde en fichier : "+bkDate(last)+".":"⚠️ Aucune sauvegarde en fichier faite depuis cet appareil."}<br>
+        ${syncOn?"✅ Synchronisation cloud configurée.":"⚠️ Synchronisation cloud non configurée."}
+      </div>
+      <div class="hint" style="margin-bottom:10px;"><b>Attention :</b> « effacer les données de navigation » dans le navigateur supprime aussi les copies ci-dessous. Seuls le fichier exporté (dossier Téléchargements) et la synchronisation cloud y résistent.</div>
+      <div class="row" style="margin-bottom:12px;">
+        <button class="btn small" onclick="App.exportData();App.closeModal();">💾 Exporter un fichier maintenant</button>
+        ${hasUndo?`<button class="btn small" onclick="App.undoLastSyncOverwrite()">↩️ Annuler la dernière synchro reçue</button>`:''}
+      </div>
+      <h4 style="font-size:13px;margin:10px 0 6px;">Copies automatiques sur cet appareil</h4>
+      <div style="max-height:40vh;overflow:auto;">
+        ${list.length?list.map(s=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span style="font-size:12px;">${bkDate(s.ts)} — ${s.classes} classe(s) — ${s.reason}</span>
+          <button class="btn small ghost" onclick="App.bkRestore(${s.ts})">Restaurer</button></div>`).join(""):'<div class="hint">Aucune copie pour le moment.</div>'}
+      </div>
+    </div>
+  `);
+};
+
+function bkApply(json){
+  STATE = JSON.parse(json);
+  save();
+  App.closeModal();
+  render();
+  bkUpdateReminder();
+}
+App.bkRestore = async function(ts){
+  const list = await bkList();
+  const snap = list.find(s=>s.ts===ts);
+  if(!snap) return;
+  if(!confirm("Remplacer les données actuelles par la copie du "+bkDate(ts)+" ?")) return;
+  await bkSnapshot("avant restauration");
+  bkApply(snap.json);
+};
+
+// Avant de remplacer les données locales par celles reçues d'une synchro cloud, on garde
+// une copie (IndexedDB + une clé localStorage dédiée) pour pouvoir annuler en un clic.
+function snapshotLocalBeforeOverwrite(){
+  try{
+    const current = localStorage.getItem(STORAGE_KEY);
+    if(current){ bkSnapshot("avant synchro", current); localStorage.setItem(BK_PREV_KEY, current); }
+  }catch(e){}
+}
+App.undoLastSyncOverwrite = function(){
+  let prev;
+  try{ prev = localStorage.getItem(BK_PREV_KEY); }catch(e){}
+  if(!prev){ alert("Aucune sauvegarde de secours disponible sur cet appareil."); return; }
+  if(!confirm("Restaurer les données telles qu'elles étaient sur cet appareil juste avant la dernière synchro reçue ?")) return;
+  try{
+    STATE = JSON.parse(prev);
+    save();
+    App.closeModal();
+    render();
+  }catch(e){ alert("Impossible de lire la sauvegarde de secours."); }
+};
+
+// Au démarrage : si l'appareil n'a plus aucune donnée lisible alors qu'une copie existe,
+// proposer de la reprendre ; sinon, garder une copie de l'état au démarrage.
+async function bkStartup(){
+  try{ if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
+  try{
+    const list = await bkList();
+    let raw = null;
+    try{ raw = localStorage.getItem(STORAGE_KEY); }catch(e){}
+    let readable = false;
+    try{ readable = !!(raw && JSON.parse(raw).niveaux); }catch(e){}
+    if(!readable && list.length && countClasses(STATE)===0){
+      const s = list[0];
+      if(confirm("Les données de cet appareil sont introuvables.\n\nUne copie automatique du "+bkDate(s.ts)+" ("+s.classes+" classe(s)) existe. La restaurer ?")) bkApply(s.json);
+    } else {
+      await bkSnapshot("ouverture de l'application");
+    }
+  }catch(e){ console.warn("backup startup failed", e); }
+  bkUpdateReminder();
+}
+document.addEventListener("visibilitychange", ()=>{
+  if(document.visibilityState==="hidden"){ if(bkDirty) bkSnapshot("fermeture de l'application"); }
+  else bkUpdateReminder();
+});
 
 /* ---- generic helpers ---- */
 function niveau(){ return STATE.niveaux[STATE.niveauActif]; }
@@ -3044,6 +3232,8 @@ App.exportData = function(){
   a.href = url; a.download = "acrosport_sauvegarde_"+d+".json";
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  try{ localStorage.setItem(BK_EXPORT_KEY, String(Date.now())); }catch(e){}
+  bkUpdateReminder();
 };
 
 App.exportClasseExcel = function(cid){
@@ -3133,7 +3323,8 @@ document.getElementById("hiddenFileInput").addEventListener("change", function(e
     try{
       const data = JSON.parse(reader.result);
       if(!data.niveaux) throw new Error("format invalide");
-      if(!confirm("Remplacer les données actuelles par celles de ce fichier ?")) return;
+      if(!confirm("Remplacer les données actuelles par celles de ce fichier ?\n\nUne copie de secours de l'état actuel sera gardée (onglet « 🛡️ Protection »).")) return;
+      bkSnapshot("avant import d'un fichier");
       STATE = data;
       save(); render();
     }catch(err){ alert("Fichier invalide : "+err.message); }
@@ -3143,7 +3334,9 @@ document.getElementById("hiddenFileInput").addEventListener("change", function(e
 });
 
 App.resetAllConfirm = function(){
-  if(!confirm("⚠️ Réinitialiser TOUTES les données (classes, élèves, séances, notes, banque de figures) ? Cette action est irréversible. Pensez à exporter une sauvegarde avant.")) return;
+  const code = prompt("⚠️ Cette action supprime TOUTES les données (classes, élèves, séances, notes, banque de figures) de cet appareil.\n\nUne copie de secours sera gardée (onglet « 🛡️ Protection »), mais pour confirmer, tapez SUPPRIMER :");
+  if(code!=="SUPPRIMER") return;
+  bkSnapshot("avant réinitialisation");
   STATE = freshState();
   save(); render();
 };
@@ -3169,6 +3362,7 @@ if(getSyncUrl()){
 } else {
   save();
 }
+bkStartup();
 </script>
 </body>
 </html>
