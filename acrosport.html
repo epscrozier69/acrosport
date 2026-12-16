@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "16/12/2026-5";
+const APP_BUILD = "16/12/2026-6";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2648,7 +2648,7 @@ function renderGymPanel(cid,c){
     {key:"rouladeAvant", label:"Roulade avant"},
     {key:"rouladeArriere", label:"Roulade arrière"},
     {key:"trepied", label: STATE.niveauActif==='3eme' ? "Trépied tenu 3s" : "Trépied passager"},
-    {key:"atr", label:"ATR passager avec pareur"}
+    {key:"atr", label: STATE.niveauActif==='3eme' ? "ATR passager" : "ATR passager avec pareur"}
   ];
 
   let html = `<div class="table-wrap evalResultsTable" style="max-height:none;overflow-y:visible;"><table><thead><tr>
