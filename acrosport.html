@@ -346,7 +346,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "16/12/2026-3";
+const APP_BUILD = "16/12/2026-4";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1223,7 +1223,7 @@ function efFigColumnsForStudent(c,eid){
   const g = ef.groupes.find(gr=>gr.membres.includes(eid));
   if(!g) return null;
   const bank = niveau().figuresBank;
-  const groupFigIds = ef.figuresParGroupe[g.id] || [];
+  const groupFigIds = groupFigureIds(ef,g.id);
   const figColumns = figColumnsFromIds(bank, groupFigIds);
   const figKey = f => isIndivFig(f) ? (f._instanceId+"_e"+eid) : f._instanceId;
   return {g, figColumns, figKey};
@@ -1554,37 +1554,52 @@ App.toggleFigureAssignee = function(cid,sid,figId){
 // Une figure peut être sélectionnée plusieurs fois pour un même groupe : avec 4 élèves,
 // un duo peut se former de 2 façons différentes, chacune pouvant inverser porteur/voltigeur,
 // soit jusqu'à 4 passages distincts. Chaque clic ajoute un passage ; après le 4e, le clic
-// suivant désélectionne complètement la figure.
+// suivant désélectionne complètement la figure. Chaque passage reçoit un identifiant stable
+// (ex. "d5", puis "d5__r2") qui ne change pas quand on réordonne les figures (glisser-déposer),
+// pour que la note de chaque passage reste attachée à la bonne colonne quelle que soit sa place.
 const MAX_FIG_PASSAGES = 4;
+function figBaseId(instanceId){
+  const i = instanceId.lastIndexOf("__r");
+  return i>=0 ? instanceId.slice(0,i) : instanceId;
+}
+function figOccFromId(instanceId){
+  const i = instanceId.lastIndexOf("__r");
+  return i>=0 ? parseInt(instanceId.slice(i+3),10) : 1;
+}
+// Ancien format : une figure sélectionnée plusieurs fois était stockée comme id répété tel
+// quel (doublons indiscernables). On convertit une fois pour toutes chaque doublon en
+// identifiant unique, en conservant l'ordre existant — sans effet si déjà migré.
+function migrateFigureIdsArray(arr){
+  if(!arr || !arr.length) return arr||[];
+  const seen = {};
+  let changed = false;
+  const out = arr.map(id=>{
+    seen[id] = (seen[id]||0) + 1;
+    if(seen[id]===1) return id;
+    changed = true;
+    return id+"__r"+seen[id];
+  });
+  return changed ? out : arr;
+}
+function groupFigureIds(obj,groupId){
+  obj.figuresParGroupe = obj.figuresParGroupe || {};
+  const migrated = migrateFigureIdsArray(obj.figuresParGroupe[groupId]);
+  obj.figuresParGroupe[groupId] = migrated;
+  return migrated;
+}
 App.toggleFigureGroupe = function(cid,sid,groupeId,figId){
   const s = findSeance(cid,sid);
-  s.figuresParGroupe = s.figuresParGroupe || {};
-  const arr = s.figuresParGroupe[groupeId] = s.figuresParGroupe[groupeId] || [];
-  const count = arr.filter(id=>id===figId).length;
-  if(count>=MAX_FIG_PASSAGES) s.figuresParGroupe[groupeId] = arr.filter(id=>id!==figId);
-  else arr.push(figId);
+  const arr = groupFigureIds(s,groupeId);
+  const count = arr.filter(id=>figBaseId(id)===figId).length;
+  if(count>=MAX_FIG_PASSAGES) s.figuresParGroupe[groupeId] = arr.filter(id=>figBaseId(id)!==figId);
+  else arr.push(count===0 ? figId : figId+"__r"+(count+1));
   save(); render();
 };
 
-// Génère pour un tableau d'ids de figures (pouvant contenir des doublons) la liste des
-// occurrences {figId, occ} dans l'ordre, occ=1 pour la 1ère sélection, occ=2 pour la 2e.
-function figInstances(figIds){
-  const counts = {};
-  return (figIds||[]).map(figId=>{
-    counts[figId] = (counts[figId]||0) + 1;
-    return { figId, occ: counts[figId] };
-  });
-}
-// Identifiant unique utilisé pour stocker/lire la validation d'une occurrence de figure :
-// la 1ère occurrence garde l'id de la figure (compatibilité avec les séances existantes),
-// la 2e occurrence (2e passage) a un id distinct pour être notée indépendamment.
-function figInstanceId(figId, occ){
-  return occ>1 ? figId+"__r"+occ : figId;
-}
-function figColumnsFromIds(bank, figIds){
-  return figInstances(figIds).map(({figId,occ})=>{
-    const f = bank.find(x=>x.id===figId);
-    return f ? Object.assign({}, f, {_instanceId:figInstanceId(figId,occ), _occ:occ}) : null;
+function figColumnsFromIds(bank, instanceIds){
+  return (instanceIds||[]).map(id=>{
+    const f = bank.find(x=>x.id===figBaseId(id));
+    return f ? Object.assign({}, f, {_instanceId:id, _occ:figOccFromId(id)}) : null;
   }).filter(Boolean);
 }
 
@@ -1765,9 +1780,12 @@ function renderSeanceContent(cid,c,s){
       </div>`;
 
   if(view==='config'){
-    if(phase==='evaluation') html += renderEvaluationConfig(cid,c,s);
-    else html += `<div class="hint" style="margin-top:10px;">Les grilles d'évaluation (figures/liaisons/projet) apparaissent à partir de la séance 4.</div>`;
-    html += renderFiguresConfig(cid,c,s);
+    if(phase==='evaluation'){
+      html += renderEvaluationConfig(cid,c,s);
+    } else {
+      html += `<div class="hint" style="margin-top:10px;">Les grilles d'évaluation (figures/liaisons/projet) apparaissent à partir de la séance 4.</div>`;
+      html += renderFiguresConfig(cid,c,s);
+    }
     html += `</div>`;
     return html;
   }
@@ -1874,7 +1892,7 @@ function renderFiguresConfig(cid,c,s){
   }
   s.figuresParGroupe = s.figuresParGroupe || {};
   html += s.groupes.filter(g=>g.membres.length>0).map((g,idx)=>{
-    const assignedIds = s.figuresParGroupe[g.id] || [];
+    const assignedIds = groupFigureIds(s,g.id);
     const key = "figGrp_"+s.id+"_"+g.id;
     const open = isOpen(key, assignedIds.length===0);
     const noms = g.membres.map(mid=>{
@@ -1887,10 +1905,10 @@ function renderFiguresConfig(cid,c,s){
         <span class="meta">${assignedIds.length} figure(s) choisie(s)</span>
       </div>
       <div class="acc-body">
-        <div class="hint" style="margin-bottom:6px;">Cliquer plusieurs fois sur une figure déjà sélectionnée pour la refaire (ex. un autre duo du groupe, ou porteur/voltigeur inversés) : jusqu'à ${MAX_FIG_PASSAGES} passages notés séparément. Un clic de plus que le maximum la désélectionne.</div>
+        <div class="hint" style="margin-bottom:6px;">Cliquer plusieurs fois sur une figure déjà sélectionnée pour la refaire (ex. un autre duo du groupe, ou porteur/voltigeur inversés) : jusqu'à ${MAX_FIG_PASSAGES} passages notés séparément. Un clic de plus que le maximum la désélectionne. Dans le tableau d'évaluation, les colonnes de figures peuvent ensuite être glissées pour les réordonner librement.</div>
         <div class="figGrid">
         ${bank.map(f=>{
-          const cnt = assignedIds.filter(id=>id===f.id).length;
+          const cnt = assignedIds.filter(id=>figBaseId(id)===f.id).length;
           const title = cnt>=MAX_FIG_PASSAGES ? `Sélectionnée ${cnt} fois (maximum) — clic pour désélectionner`
             : cnt>0 ? `Sélectionnée ${cnt} fois — clic pour un passage de plus`
             : 'Clic pour sélectionner';
@@ -2073,33 +2091,39 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
   }
   s.figuresParGroupe = s.figuresParGroupe || {};
 
+  // Pour les séances normales (hideDomains=false), on ne fait plus choisir de figures
+  // précises par groupe (trop complexe à mettre en place en séance) : "Figures" est noté
+  // directement comme les autres critères (clic pour cycler TB → S → F → I → vide), sans
+  // sélection préalable. La sélection de figures précises par groupe (avec points sur 18)
+  // reste réservée à l'Évaluation finale (hideDomains=true).
   const domains = [];
   if(!hideDomains){
+    domains.push({key:"nbFigures", label:"Figures"});
     domains.push({key:"liaisons", label:"Liaisons"});
     if(s.evalConfig.projetCollectif) domains.push({key:"projetCollectif", label:"Projet collectif"});
   }
 
-  const showFigCols = isOpen("figCols", false);
-  html += `<div class="row" style="margin-bottom:8px;">
-    <button class="btn small" onclick="App.toggleAcc('figCols',false)">${showFigCols?'🙈 Masquer les figures':'👁️ Afficher les figures'}</button>
-  </div>`;
+  const showFigCols = hideDomains && isOpen("figCols", false);
+  if(hideDomains){
+    html += `<div class="row" style="margin-bottom:8px;">
+      <button class="btn small" onclick="App.toggleAcc('figCols',false)">${showFigCols?'🙈 Masquer les figures':'👁️ Afficher les figures'}</button>
+    </div>`;
+  }
 
   if(!hideDomains){
     html += `<div class="hint" style="margin-bottom:10px;">
-      <b>Figures</b> — ${s.evalConfig.nbFigures.tiers[0].min} à valider
-      ${domains.map(d=>` · <b>${d.label}</b> — ${(s.evalConfig[d.key].criteres||[]).join(", ")}`).join("")}
+      ${domains.map(d=>d.key==="nbFigures" ? `<b>Figures</b> — ${s.evalConfig.nbFigures.tiers[0].min} à valider` : ` · <b>${d.label}</b> — ${(s.evalConfig[d.key].criteres||[]).join(", ")}`).join("")}
     </div>`;
   }
 
   groupesAvecMembres.forEach((g)=>{
     const gidx = groupOrigIdx(s,g);
-    const groupFigIds = s.figuresParGroupe[g.id] || [];
-    const figColumns = figColumnsFromIds(bank, groupFigIds);
+    const figColumns = hideDomains ? figColumnsFromIds(bank, groupFigureIds(s,g.id)) : [];
     const gBg = GROUP_BG[gidx%GROUP_BG.length], gBorder = GROUP_BORDER[gidx%GROUP_BORDER.length];
 
     html += `<div style="margin-bottom:10px;background:${gBg};border-left:5px solid ${gBorder};border-radius:10px;padding:7px 10px 8px;">`;
 
-    if(figColumns.length===0){
+    if(hideDomains && figColumns.length===0){
       html += `<div class="hint" style="margin-bottom:8px;">Aucune figure choisie pour ce groupe — sélectionnez-les dans l'onglet « ⚙️ Paramétrage ».</div>`;
     }
 
@@ -2108,13 +2132,13 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
     html += `<div class="table-wrap evalResultsTable" style="max-height:none;overflow-y:visible;"><table><thead><tr>
       <th style="font-size:15px;font-weight:800;color:${gBorder};white-space:nowrap;"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">GROUPE ${gidx+1}${editableGroups?`<button class="btn small danger" style="padding:1px 6px;font-weight:400;" onclick="App.supprimerGroupe('${cid}','${s.id}','${g.id}')" title="Dissoudre le groupe">🗑</button>`:''}</span></th>
       ${showFigCols?figColumns.map(f=>`<th draggable="true"
-          ondragstart="event.dataTransfer.setData('text/plain','${f.id}')"
+          ondragstart="event.dataTransfer.setData('text/plain','${f._instanceId}')"
           ondragover="event.preventDefault()"
-          ondrop="App.handleFigDrop(event,'${cid}','${s.id}','${g.id}','${f.id}')"
-          style="cursor:grab;" title="Glisser pour réordonner les figures.">
-          <img src="${f.img}" style="width:${imgW}px;height:${imgH}px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 3px;pointer-events:none;">${f.nom}${f._occ>1?` <span style="font-weight:700;color:#e67700;">(${f._occ}ᵉ passage)</span>`:''}${hideDomains&&figureValeurAuto(f.nom)?`<div style="font-weight:400;font-size:9.5px;">${figureValeurAuto(f.nom)} pt${figureValeurAuto(f.nom)>1?'s':''}</div>`:''}
+          ondrop="App.handleFigDrop(event,'${cid}','${s.id}','${g.id}','${f._instanceId}')"
+          style="cursor:grab;" title="Glisser pour réordonner les figures librement.">
+          <img src="${f.img}" style="width:${imgW}px;height:${imgH}px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 3px;pointer-events:none;">${f.nom}${figureValeurAuto(f.nom)?`<div style="font-weight:400;font-size:9.5px;">${figureValeurAuto(f.nom)} pt${figureValeurAuto(f.nom)>1?'s':''}</div>`:''}
         </th>`).join(""):''}
-      <th>${hideDomains?'Points':'Figures'}</th>
+      ${hideDomains?'<th>Points</th>':''}
       ${domains.map(d=>`<th style="white-space:nowrap;">${d.label}</th>`).join("")}
     </tr></thead><tbody>`;
 
@@ -2122,25 +2146,20 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
 
     g.membres.forEach(mid=>{
       const e = c.eleves.find(x=>x.id===mid); if(!e) return;
-      let count = 0, points = 0, touched = false;
+      let points = 0, touched = false;
       const figCells = figColumns.map(f=>{
         const figKey = isIndivFig(f) ? (f._instanceId+"_e"+mid) : f._instanceId;
         const state = v[figKey] || null;
         const val = figureValeurAuto(f.nom) || 0;
         if(state==="done"||state==="wave"||state==="cross") touched = true;
-        if(state==="done"){ count += 1; points += val; }
-        else if(state==="wave"){ count += 0.5; points += val*0.5; }
+        if(state==="done"){ points += val; }
+        else if(state==="wave"){ points += val*0.5; }
         if(!showFigCols) return '';
         return `<td class="valcell" style="text-align:center;vertical-align:middle;" onclick="App.toggleValidation('${cid}','${s.id}','${g.id}','${figKey}')" ondblclick="event.stopPropagation();App.resetValidation('${cid}','${s.id}','${g.id}','${figKey}')" title="Clic : cercle → ✓ vert → 〜 orange → ✗ rouge → cercle. Double-clic : enlever le cercle (case vide).">${figStateMarkup(state,gBorder)}</td>`;
       }).join("");
-      const figTierCell = hideDomains
+      const pointsCell = hideDomains
         ? `<td style="text-align:center;font-weight:800;">${touched?(points%1===0?points:points.toFixed(1)):0}/18</td>`
-        : (()=>{
-            const autoTier = touched ? computeTierFromCount(s.evalConfig.nbFigures.tiers,count) : null;
-            const manualTier = (s.tierManuel && s.tierManuel.nbFigures && s.tierManuel.nbFigures[mid]) || null;
-            const figTier = manualTier || autoTier;
-            return `<td class="${figTier?'tdTier-'+figTier:''}" style="cursor:pointer;" onclick="App.cycleTierManuel('${cid}','${s.id}','nbFigures','${mid}')" title="Cliquer pour forcer la note (TB → S → F → I → auto)">${badgeHtml(figTier)}<div style="font-size:9.5px;color:var(--muted);">${touched?(count%1===0?count:count.toFixed(1)):'—'}</div></td>`;
-          })();
+        : '';
 
       html += `<tr>`;
       const nameSpan = editableGroups
@@ -2153,9 +2172,9 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
         : '';
       html += `<td class="nameCell" style="white-space:nowrap;" title="${e.nomPrenom}"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">${nameSpan}${editableGroups?`<button class="removeMember" onclick="App.retirerDuGroupe('${cid}','${s.id}','${mid}')" title="Retirer du groupe">✕</button>`:lostBadge}</span></td>`;
       html += figCells;
-      html += figTierCell;
+      html += pointsCell;
       domains.forEach(d=>{
-        const domainKey = d.key==="liaisons" ? mid : g.id;
+        const domainKey = (d.key==="liaisons"||d.key==="nbFigures") ? mid : g.id;
         const cur = (s.tierManuel && s.tierManuel[d.key] && s.tierManuel[d.key][domainKey]) || null;
         html += `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;" onclick="App.cycleTierManuel('${cid}','${s.id}','${d.key}','${domainKey}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||'—'}</td>`;
       });
@@ -2167,17 +2186,16 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
   return html;
 }
 
-App.handleFigDrop = function(ev,cid,sid,groupeId,targetFigId){
+App.handleFigDrop = function(ev,cid,sid,groupeId,targetInstanceId){
   ev.preventDefault();
-  const figId = ev.dataTransfer.getData("text/plain");
-  if(!figId || figId===targetFigId) return;
+  const instanceId = ev.dataTransfer.getData("text/plain");
+  if(!instanceId || instanceId===targetInstanceId) return;
   const s = findSeance(cid,sid);
-  const arr = s.figuresParGroupe && s.figuresParGroupe[groupeId];
-  if(!arr) return;
-  const from = arr.indexOf(figId), to = arr.indexOf(targetFigId);
+  const arr = groupFigureIds(s,groupeId);
+  const from = arr.indexOf(instanceId), to = arr.indexOf(targetInstanceId);
   if(from<0 || to<0) return;
   arr.splice(from,1);
-  arr.splice(to,0,figId);
+  arr.splice(to,0,instanceId);
   save(); render();
 };
 
@@ -2210,7 +2228,7 @@ function figColumnsForStudent(s,eid){
   const g = s.groupes.find(gr=>gr.membres.includes(eid));
   if(!g) return null;
   const bank = niveau().figuresBank;
-  const groupFigIds = (s.figuresParGroupe && s.figuresParGroupe[g.id]) || [];
+  const groupFigIds = groupFigureIds(s,g.id);
   const figColumns = figColumnsFromIds(bank, groupFigIds);
   const figKey = f => isIndivFig(f) ? (f._instanceId+"_e"+eid) : f._instanceId;
   return {g, figColumns, figKey};
