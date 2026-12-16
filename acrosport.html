@@ -346,7 +346,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "16/12/2026-2";
+const APP_BUILD = "16/12/2026-3";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1551,15 +1551,17 @@ App.toggleFigureAssignee = function(cid,sid,figId){
   save(); render();
 };
 
-// Une figure peut être sélectionnée 2 fois pour un même groupe (le duo/trio la refait
-// en inversant les rôles porteur/voltigeur) : clic 1 → sélectionnée, clic 2 → sélectionnée
-// une 2e fois (2 passages notés séparément), clic 3 → désélectionnée.
+// Une figure peut être sélectionnée plusieurs fois pour un même groupe : avec 4 élèves,
+// un duo peut se former de 2 façons différentes, chacune pouvant inverser porteur/voltigeur,
+// soit jusqu'à 4 passages distincts. Chaque clic ajoute un passage ; après le 4e, le clic
+// suivant désélectionne complètement la figure.
+const MAX_FIG_PASSAGES = 4;
 App.toggleFigureGroupe = function(cid,sid,groupeId,figId){
   const s = findSeance(cid,sid);
   s.figuresParGroupe = s.figuresParGroupe || {};
   const arr = s.figuresParGroupe[groupeId] = s.figuresParGroupe[groupeId] || [];
   const count = arr.filter(id=>id===figId).length;
-  if(count>=2) s.figuresParGroupe[groupeId] = arr.filter(id=>id!==figId);
+  if(count>=MAX_FIG_PASSAGES) s.figuresParGroupe[groupeId] = arr.filter(id=>id!==figId);
   else arr.push(figId);
   save(); render();
 };
@@ -1885,11 +1887,14 @@ function renderFiguresConfig(cid,c,s){
         <span class="meta">${assignedIds.length} figure(s) choisie(s)</span>
       </div>
       <div class="acc-body">
-        <div class="hint" style="margin-bottom:6px;">Cliquer une 2e fois sur une figure déjà sélectionnée pour la refaire (ex. inverser porteur/voltigeur) : elle sera notée 2 fois. Un 3e clic la désélectionne.</div>
+        <div class="hint" style="margin-bottom:6px;">Cliquer plusieurs fois sur une figure déjà sélectionnée pour la refaire (ex. un autre duo du groupe, ou porteur/voltigeur inversés) : jusqu'à ${MAX_FIG_PASSAGES} passages notés séparément. Un clic de plus que le maximum la désélectionne.</div>
         <div class="figGrid">
         ${bank.map(f=>{
           const cnt = assignedIds.filter(id=>id===f.id).length;
-          return `<div class="figThumb ${cnt>0?'selected':''} ${cnt>1?'selected2':''}" onclick="App.toggleFigureGroupe('${cid}','${s.id}','${g.id}','${f.id}')" title="${cnt>1?'Sélectionnée 2 fois (2 passages notés séparément) — clic pour désélectionner':cnt>0?'Sélectionnée — clic pour la sélectionner une 2e fois':'Clic pour sélectionner'}">
+          const title = cnt>=MAX_FIG_PASSAGES ? `Sélectionnée ${cnt} fois (maximum) — clic pour désélectionner`
+            : cnt>0 ? `Sélectionnée ${cnt} fois — clic pour un passage de plus`
+            : 'Clic pour sélectionner';
+          return `<div class="figThumb ${cnt>0?'selected':''} ${cnt>1?'selected2':''}" onclick="App.toggleFigureGroupe('${cid}','${s.id}','${g.id}','${f.id}')" title="${title}">
           <img src="${f.img}"><div class="name">${f.nom}</div>
           ${cnt>1?`<div class="figCount">×${cnt}</div>`:''}
         </div>`;
@@ -2107,7 +2112,7 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups){
           ondragover="event.preventDefault()"
           ondrop="App.handleFigDrop(event,'${cid}','${s.id}','${g.id}','${f.id}')"
           style="cursor:grab;" title="Glisser pour réordonner les figures.">
-          <img src="${f.img}" style="width:${imgW}px;height:${imgH}px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 3px;pointer-events:none;">${f.nom}${f._occ>1?` <span style="font-weight:700;color:#e67700;">(2ᵉ passage)</span>`:''}${hideDomains&&figureValeurAuto(f.nom)?`<div style="font-weight:400;font-size:9.5px;">${figureValeurAuto(f.nom)} pt${figureValeurAuto(f.nom)>1?'s':''}</div>`:''}
+          <img src="${f.img}" style="width:${imgW}px;height:${imgH}px;object-fit:cover;border-radius:6px;display:block;margin:0 auto 3px;pointer-events:none;">${f.nom}${f._occ>1?` <span style="font-weight:700;color:#e67700;">(${f._occ}ᵉ passage)</span>`:''}${hideDomains&&figureValeurAuto(f.nom)?`<div style="font-weight:400;font-size:9.5px;">${figureValeurAuto(f.nom)} pt${figureValeurAuto(f.nom)>1?'s':''}</div>`:''}
         </th>`).join(""):''}
       <th>${hideDomains?'Points':'Figures'}</th>
       ${domains.map(d=>`<th style="white-space:nowrap;">${d.label}</th>`).join("")}
