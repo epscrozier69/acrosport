@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "16/12/2026-6";
+const APP_BUILD = "17/12/2026-1";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -581,21 +581,6 @@ function scheduleSyncPush(){
   syncPushTimer = setTimeout(()=>{ App.syncPush(false); }, 2500);
 }
 
-App.syncPush = function(manual){
-  const url = getSyncUrl();
-  if(!url){ if(manual) alert("Configurez d'abord l'URL de synchronisation dans Exigences > Paramètres."); return; }
-  if(manual) App.updateSyncStatus("🔄 Envoi en cours...");
-  fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify(STATE)
-  }).then(r=>r.json()).then(()=>{
-    App.updateSyncStatus("☁️ Envoyé à "+nowHHMM());
-  }).catch(()=>{
-    App.updateSyncStatus("⚠️ Échec de l'envoi (connexion ou URL invalide)");
-  });
-};
-
 function countClasses(st){
   if(!st || !st.niveaux) return 0;
   let n = 0;
@@ -607,37 +592,161 @@ function cacheBustUrl(url){
   return url + (url.indexOf("?")>=0 ? "&" : "?") + "_t=" + Date.now();
 }
 
-App.syncPull = function(manual){
+/* =========================================================================
+   FUSION ÉLÉMENT PAR ÉLÉMENT (3-way merge) ENTRE APPAREILS
+   La synchro ne remplace plus un appareil en bloc par l'autre : elle fusionne les deux
+   versions, élément par élément (classe, séance, groupe, élève, validation de figure...),
+   en se basant sur le dernier état connu en commun ("ancêtre", gardé après chaque synchro
+   réussie). Ce qui a changé d'un seul côté depuis l'ancêtre est conservé ; ce qui a changé
+   des deux côtés de façon identique ne pose pas de conflit ; en cas de vrai conflit sur une
+   même valeur, une règle déterministe (indépendante de l'appareil) est utilisée, pour que
+   les deux appareils retombent sur le même résultat.
+   ========================================================================= */
+const SYNC_ANCESTOR_KEY = "acrosportSyncAncestor";
+function loadSyncAncestor(){
+  try{ const raw = localStorage.getItem(SYNC_ANCESTOR_KEY); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
+}
+function saveSyncAncestor(st){
+  try{ localStorage.setItem(SYNC_ANCESTOR_KEY, JSON.stringify(st)); }catch(e){}
+}
+function isPlainObject(v){ return !!v && typeof v==="object" && !Array.isArray(v); }
+function isIdArray(arr){
+  return Array.isArray(arr) && arr.length>0 && arr.every(x=>x && typeof x==="object" && typeof x.id==="string");
+}
+// Conflit sur une feuille (valeur non-fusionnable finement) : si un seul côté a changé par
+// rapport à l'ancêtre, on garde ce changement ; sinon (vrai conflit, ou pas d'ancêtre connu),
+// on choisit de façon déterministe (même résultat quel que soit l'appareil qui calcule).
+function mergeLeaf(base, a, b){
+  const sa = JSON.stringify(a), sb = JSON.stringify(b);
+  if(sa===sb) return a;
+  if(base!==undefined){
+    const sBase = JSON.stringify(base);
+    if(sa===sBase) return b;
+    if(sb===sBase) return a;
+  }
+  return sa>sb ? a : b;
+}
+// Fusionne un tableau d'entités identifiées par un id stable (classes, séances, groupes,
+// élèves, figures de la banque...) : union par id, en respectant les suppressions faites
+// d'un côté quand l'autre n'a rien changé depuis l'ancêtre.
+function mergeIdArray(base, a, b){
+  const baseMap = new Map((Array.isArray(base)?base:[]).map(x=>[x.id,x]));
+  const aMap = new Map((a||[]).map(x=>[x.id,x]));
+  const bMap = new Map((b||[]).map(x=>[x.id,x]));
+  const order = [], seen = new Set();
+  (a||[]).forEach(x=>{ if(!seen.has(x.id)){ order.push(x.id); seen.add(x.id); } });
+  (b||[]).forEach(x=>{ if(!seen.has(x.id)){ order.push(x.id); seen.add(x.id); } });
+  const out = [];
+  order.forEach(id=>{
+    const inA = aMap.has(id), inB = bMap.has(id), inBase = baseMap.has(id);
+    if(inA && inB){
+      out.push(mergeValue(inBase?baseMap.get(id):undefined, aMap.get(id), bMap.get(id)));
+    } else if(inA && !inB){
+      if(!(inBase && JSON.stringify(baseMap.get(id))===JSON.stringify(aMap.get(id)))) out.push(aMap.get(id));
+      // sinon : absent de b, inchangé côté a depuis l'ancêtre → suppression respectée.
+    } else if(inB && !inA){
+      if(!(inBase && JSON.stringify(baseMap.get(id))===JSON.stringify(bMap.get(id)))) out.push(bMap.get(id));
+    }
+  });
+  return out;
+}
+// Fusionne récursivement deux valeurs JSON (objets, tableaux d'entités, tableaux simples,
+// valeurs) à partir de leur ancêtre commun éventuel.
+function mergeValue(base, a, b){
+  if(a===undefined) return b;
+  if(b===undefined) return a;
+  if(JSON.stringify(a)===JSON.stringify(b)) return a;
+  if(isIdArray(a) || isIdArray(b) || isIdArray(base)) return mergeIdArray(base, a, b);
+  if(Array.isArray(a) && Array.isArray(b)) return mergeLeaf(base, a, b);
+  if(isPlainObject(a) && isPlainObject(b)){
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    if(isPlainObject(base)) Object.keys(base).forEach(k=>keys.add(k));
+    const out = {};
+    keys.forEach(k=>{
+      const inA = Object.prototype.hasOwnProperty.call(a,k);
+      const inB = Object.prototype.hasOwnProperty.call(b,k);
+      const inBase = isPlainObject(base) && Object.prototype.hasOwnProperty.call(base,k);
+      if(inA && inB){
+        out[k] = mergeValue(inBase?base[k]:undefined, a[k], b[k]);
+      } else if(inA && !inB){
+        if(!(inBase && JSON.stringify(base[k])===JSON.stringify(a[k]))) out[k] = a[k];
+      } else if(inB && !inA){
+        if(!(inBase && JSON.stringify(base[k])===JSON.stringify(b[k]))) out[k] = b[k];
+      }
+    });
+    return out;
+  }
+  return mergeLeaf(base, a, b);
+}
+
+let syncBusy = false;
+function pushMergedState(manual, wasMerged){
+  const url = getSyncUrl();
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(STATE)
+  }).then(r=>r.json()).then(()=>{
+    saveSyncAncestor(STATE);
+    App.updateSyncStatus((wasMerged?"☁️ Fusionné et envoyé à ":"☁️ Envoyé à ")+nowHHMM());
+  }).catch(()=>{
+    App.updateSyncStatus("⚠️ Échec de l'envoi (connexion ou URL invalide)");
+  }).finally(()=>{ syncBusy = false; });
+}
+// Un seul cycle de synchro, utilisé aussi bien pour "récupérer" que pour "envoyer" : on
+// récupère toujours le cloud d'abord, on fusionne avec nos données locales élément par
+// élément (jamais un simple écrasement), on applique le résultat localement, puis on
+// renvoie ce résultat fusionné si le cloud n'était pas déjà à jour.
+function syncRoundTrip(manual){
   const url = getSyncUrl();
   if(!url){ if(manual) alert("Configurez d'abord l'URL de synchronisation."); return; }
+  if(syncBusy) return;
+  syncBusy = true;
   App.updateSyncStatus("🔄 Synchronisation en cours...");
   fetch(cacheBustUrl(url), { method:"GET", cache:"no-store" })
     .then(r=>r.json())
     .then(remote=>{
-      if(!remote || !remote.niveaux){ App.updateSyncStatus("☁️ Aucune donnée distante pour l'instant — envoi de vos données locales."); App.syncPush(false); return; }
-      const remoteTime = remote.rev || 0;
-      const localTime = STATE.rev || 0;
-      if(remoteTime > localTime){
-        const localCount = countClasses(STATE), remoteCount = countClasses(remote);
-        if(remoteCount < localCount){
-          App.updateSyncStatus("⚠️ Le cloud contient moins de classes ("+remoteCount+") que vos données locales ("+localCount+") — rien n'a été remplacé.");
-          const proceed = confirm("⚠️ Les données reçues du cloud contiennent moins de classes ("+remoteCount+") que vos données locales ("+localCount+").\n\nRemplacer quand même vos données locales par celles du cloud ?\n\nConseil : cliquez sur Annuler, puis sur « ☁️⬆️ Envoyer maintenant » pour plutôt écraser le cloud avec vos données locales (plus complètes).");
-          if(!proceed) return;
-        }
+      if(!remote || !remote.niveaux){
+        App.updateSyncStatus("☁️ Aucune donnée distante pour l'instant — envoi de vos données locales.");
+        return pushMergedState(manual, false);
+      }
+      const localCount = countClasses(STATE);
+      const ancestor = loadSyncAncestor();
+      let merged;
+      try{ merged = mergeValue(ancestor, STATE, remote); }
+      catch(e){
+        console.error("Échec de la fusion", e);
+        App.updateSyncStatus("⚠️ Échec de la fusion — rien n'a été modifié. Réessayez, ou utilisez « Forcer la récupération » en dernier recours.");
+        syncBusy = false;
+        return;
+      }
+      const mergedCount = countClasses(merged);
+      if(mergedCount < localCount){
+        const proceed = confirm("⚠️ La fusion avec les données du cloud donnerait moins de classes ("+mergedCount+") que vos données locales ("+localCount+").\n\nContinuer quand même ?\n\n(Annuler = rien n'est modifié sur cet appareil.)");
+        if(!proceed){ App.updateSyncStatus("⚠️ Fusion annulée par précaution — rien n'a été remplacé."); syncBusy=false; return; }
+      }
+      const localChanged = JSON.stringify(merged) !== JSON.stringify(STATE);
+      const remoteStale = JSON.stringify(merged) !== JSON.stringify(remote);
+      if(localChanged){
         snapshotLocalBeforeOverwrite();
-        STATE = remote;
+        STATE = merged;
         try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); }catch(e){}
         render();
-        App.updateSyncStatus("☁️ Données récupérées à "+nowHHMM());
-      } else {
-        App.updateSyncStatus("☁️ Déjà à jour ("+nowHHMM()+").");
       }
+      if(remoteStale){
+        return pushMergedState(manual, localChanged);
+      }
+      saveSyncAncestor(merged);
+      App.updateSyncStatus(localChanged ? "☁️ Données fusionnées à "+nowHHMM() : "☁️ Déjà à jour ("+nowHHMM()+").");
+      syncBusy = false;
     })
-    .catch(()=>{ App.updateSyncStatus("⚠️ Synchronisation impossible (connexion ou URL invalide)"); });
-};
+    .catch(()=>{ App.updateSyncStatus("⚠️ Synchronisation impossible (connexion ou URL invalide)"); syncBusy=false; });
+}
+App.syncPull = function(manual){ syncRoundTrip(!!manual); };
+App.syncPush = function(manual){ syncRoundTrip(!!manual); };
 
-// Récupère les données du cloud et les applique SANS regarder quel appareil est "plus récent"
-// (utile si l'horloge/lastModified d'un appareil est faussée et bloque une vraie mise à jour).
+// Récupère les données du cloud et les applique SANS fusionner ni regarder quel appareil
+// est "plus récent" (utile en dernier recours si la fusion normale bloque sur un appareil).
 App.syncForcePull = function(){
   const url = getSyncUrl();
   if(!url){ alert("Configurez d'abord l'URL de synchronisation."); return; }
@@ -647,10 +756,11 @@ App.syncForcePull = function(){
     .then(remote=>{
       if(!remote || !remote.niveaux){ App.updateSyncStatus("⚠️ Aucune donnée distante à récupérer."); return; }
       const localCount = countClasses(STATE), remoteCount = countClasses(remote);
-      if(!confirm("Remplacer TOUTES les données de cet appareil par celles du cloud ?\n\nCloud : "+remoteCount+" classe(s)\nCet appareil : "+localCount+" classe(s)\n\nUne copie de secours de cet appareil sera gardée (onglet « 🛡️ Protection »).")) return;
+      if(!confirm("Remplacer TOUTES les données de cet appareil par celles du cloud, sans fusion ?\n\nCloud : "+remoteCount+" classe(s)\nCet appareil : "+localCount+" classe(s)\n\nUne copie de secours de cet appareil sera gardée (onglet « 🛡️ Protection »).")) return;
       snapshotLocalBeforeOverwrite();
       STATE = remote;
       try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); }catch(e){}
+      saveSyncAncestor(remote);
       render();
       App.updateSyncStatus("☁️ Données forcées depuis le cloud à "+nowHHMM());
     })
