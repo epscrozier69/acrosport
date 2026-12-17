@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "17/12/2026-2";
+const APP_BUILD = "17/12/2026-1";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2276,14 +2276,6 @@ function lastSpectateurValue(c,eid){
   const last = c.seances.reduce((max,s)=>s.numero>max.numero?s:max);
   return spectateurValue(last,eid);
 }
-// Dispensé le dernier jour (dernière séance créée, celle reprise par l'Évaluation finale) :
-// la note finale affichée devient "Dispensé" sans toucher aux notes saisies en cours de
-// cycle (ni aux séances passées où l'élève n'était pas forcément dispensé).
-function isEleveDispenseDernierJour(c,eid){
-  if(c.seances.length===0) return false;
-  const last = c.seances.reduce((max,s)=>s.numero>max.numero?s:max);
-  return (last.dispenses||[]).includes(eid);
-}
 
 function renderFigureCell(cid,c,s,g,f){
   const v = s.validations[g.id] || {};
@@ -2857,7 +2849,6 @@ function renderEvalFinalePanel(cid,c){
 
   const rowCells = e=>{
     const disp = isEleveDispenseGlobal(c,e.id);
-    const dispDernierJour = isEleveDispenseDernierJour(c,e.id);
     const dispCell = () => disp ? 'cellDispense' : '';
     const dispText = txt => disp ? 'Dispensé' : txt;
     const pv = ef.porteurVoltigeur[e.id] || null;
@@ -2874,10 +2865,10 @@ function renderEvalFinalePanel(cid,c){
     const pts = efPointsForStudent(c,e.id);
     const noteIndiv = pts + (pv==='oui'?1:0) + (ten==='oui'?1:0);
     return `<td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>
-      <td style="text-align:center;font-weight:800;white-space:nowrap;" class="${dispDernierJour?'cellDispense':''}">${dispDernierJour?'Dispensé':(pts%1===0?pts:pts.toFixed(1))+'/18'}</td>
+      <td style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
       <td class="${pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
       <td class="${ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
-      <td style="text-align:center;font-weight:800;white-space:nowrap;background:var(--brand-light);color:var(--brand-dark);" class="${dispDernierJour?'cellDispense':''}">${dispDernierJour?'Dispensé':(noteIndiv%1===0?noteIndiv:noteIndiv.toFixed(1))+'/20'}</td>
+      <td style="text-align:center;font-weight:800;white-space:nowrap;background:var(--brand-light);color:var(--brand-dark);">${noteIndiv%1===0?noteIndiv:noteIndiv.toFixed(1)}/20</td>
       <td class="${liai?'tdTier-'+liai:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','liaisons','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${liai||dispText('—')}</td>
       <td class="${proj?'tdTier-'+proj:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||dispText('—')}</td>
       <td class="${implShown?'tdTier-'+implShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||dispText('—')}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
