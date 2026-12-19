@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-19";
+const APP_BUILD = "19/12/2026-20";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1850,45 +1850,62 @@ function renderSeancesPanel(cid,c){
         <button class="btn primary" onclick="App.creerSeance('${cid}')">+ Nouvelle séance</button>
       </div><div class="emptyState">Aucune séance créée.</div>`;
   }
-  const tabKey = "seanceActive_"+cid;
-  let activeId = getActiveSubTab(tabKey,null);
-  if(!activeId || !c.seances.some(s=>s.id===activeId)){
-    activeId = c.seances[c.seances.length-1].id;
-  }
-
   const todayISO = new Date().toISOString().slice(0,10);
   const pastSeances = c.seances.filter(s=>(s.date||"") < todayISO);
   const currentSeances = c.seances.filter(s=>(s.date||"") >= todayISO);
-  const activePast = pastSeances.find(s=>s.id===activeId);
 
-  const seanceTabHtml = (s,extraLabel)=>`<div class="subTab small2 seanceTab ${activeId===s.id?'active':''}" style="display:flex;align-items:center;gap:6px;cursor:pointer;" onclick="App.setActiveSubTab('${tabKey}','${s.id}')">
+  // Deux onglets séparés (plutôt qu'une seule rangée de pastilles + menu mélangeant tout) pour
+  // bien distinguer "la séance du jour (ou à venir)" des "séances archivées" : l'un ne montre
+  // jamais le contenu de l'autre, donc plus de doublon ni de confusion entre les deux.
+  const viewKey = "seanceVue_"+cid;
+  let view = getActiveSubTab(viewKey, currentSeances.length>0 ? "jour" : "archive");
+  if(view==="jour" && currentSeances.length===0) view = "archive";
+  if(view==="archive" && pastSeances.length===0) view = "jour";
+
+  const tabKey = "seanceActive_"+cid;
+  let activeId = getActiveSubTab(tabKey,null);
+  const pool = view==="archive" ? pastSeances : currentSeances;
+  if(!activeId || !pool.some(s=>s.id===activeId)){
+    activeId = pool.length ? pool[pool.length-1].id : null;
+  }
+
+  const seanceTabHtml = (s)=>`<div class="subTab small2 seanceTab ${activeId===s.id?'active':''}" style="display:flex;align-items:center;gap:6px;cursor:pointer;" onclick="App.setActiveSubTab('${tabKey}','${s.id}')">
       <span style="display:flex;flex-direction:column;align-items:center;line-height:1.3;">
-        <span style="font-size:14.5px;font-weight:800;">Séance ${s.numero}${extraLabel||''}</span>
+        <span style="font-size:14.5px;font-weight:800;">Séance ${s.numero}</span>
         <input type="date" value="${s.date||new Date().toISOString().slice(0,10)}" style="font-size:11.5px;font-weight:700;opacity:.85;border:none;background:transparent;color:inherit;padding:0;width:105px;cursor:pointer;" onclick="event.stopPropagation();if(this.showPicker)this.showPicker();" onchange="event.stopPropagation();App.majDateSeance('${cid}','${s.id}',this.value)">
       </span>
       <button class="removeMember" style="font-size:15px;" onclick="event.stopPropagation();App.supprimerSeance('${cid}','${s.id}')" title="Supprimer la séance">✕</button>
     </div>`;
 
-  let html = `<div class="subTabBar" style="align-items:center;flex-wrap:wrap;">`;
+  let html = `<div class="row" style="align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+    <button class="btn primary" onclick="App.creerSeance('${cid}')">+ Nouvelle séance</button>
+    <div class="subTabBar" style="margin:0;">
+      <button class="subTab ${view==='jour'?'active':''}" onclick="App.setActiveSubTab('${viewKey}','jour')">📋 Séance du jour</button>
+      <button class="subTab ${view==='archive'?'active':''}" onclick="App.setActiveSubTab('${viewKey}','archive')">📂 Séances archivées (${pastSeances.length})</button>
+    </div>
+  </div>`;
 
-  for(const s of currentSeances) html += seanceTabHtml(s);
-  html += `<button class="btn primary" onclick="App.creerSeance('${cid}')">+ Nouvelle séance</button>`;
-  if(activePast) html += seanceTabHtml(activePast," (passée)");
-
-  if(pastSeances.length){
-    // Le libellé reste toujours "📂 Séances passées (N)" (le menu se remet sur ce libellé juste
-    // après un choix, this.value=''), plutôt que d'afficher le nom de la séance sélectionnée :
-    // sinon, quand une séance passée est ouverte, son nom apparaissait déjà sur sa pastille juste
-    // à gauche (ci-dessus) ET répété ici dans ce menu, en double.
-    html += `<select style="font-size:13px;font-weight:700;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:${activePast?'var(--brand-light)':'#fff'};color:${activePast?'var(--brand-dark)':'inherit'};cursor:pointer;" onchange="if(this.value){App.setActiveSubTab('${tabKey}',this.value);this.value='';}" title="Choisir une séance passée">
-      <option value="" selected>📂 Séances passées (${pastSeances.length})</option>
-      ${pastSeances.map(s=>`<option value="${s.id}">Séance ${s.numero} — ${formatDateFR(s.date)}</option>`).join("")}
-    </select>`;
+  if(view==="jour"){
+    if(currentSeances.length===0){
+      html += `<div class="emptyState">Aucune séance du jour ou à venir — cliquez « + Nouvelle séance ».</div>`;
+    } else {
+      html += `<div class="subTabBar" style="margin-bottom:10px;">${currentSeances.map(s=>seanceTabHtml(s)).join("")}</div>`;
+    }
+  } else {
+    if(pastSeances.length===0){
+      html += `<div class="emptyState">Aucune séance archivée pour l'instant.</div>`;
+    } else {
+      html += `<div class="row" style="align-items:center;gap:10px;margin-bottom:10px;">
+        <select style="font-size:13px;font-weight:700;padding:5px 8px;border-radius:8px;border:1px solid var(--border);cursor:pointer;" onchange="App.setActiveSubTab('${tabKey}',this.value)">
+          ${pastSeances.map(s=>`<option value="${s.id}" ${activeId===s.id?'selected':''}>Séance ${s.numero} — ${formatDateFR(s.date)}</option>`).join("")}
+        </select>
+        ${pastSeances.filter(s=>s.id===activeId).map(s=>seanceTabHtml(s)).join("")}
+      </div>`;
+    }
   }
 
-  html += `</div>`;
   const s = c.seances.find(sv=>sv.id===activeId);
-  html += renderSeanceContent(cid,c,s);
+  if(s) html += renderSeanceContent(cid,c,s);
   return html;
 }
 
