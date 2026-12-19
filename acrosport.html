@@ -222,6 +222,9 @@ td.dropTarget:hover{background:var(--brand-light);}
 .figThumb.selected{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-light);}
 .figThumb.selected2{border-color:#e67700;box-shadow:0 0 0 2px #ffd8a8;}
 .figThumb .figCount{position:absolute;top:-7px;right:-7px;background:#e67700;color:#fff;font-size:10px;font-weight:800;line-height:1;border-radius:999px;padding:3px 5px;box-shadow:0 1px 3px rgba(0,0,0,.3);}
+.figThumb .figRemoveBtn{position:absolute;top:-7px;left:-7px;background:#e03131;color:#fff;font-size:11px;font-weight:800;line-height:1;border:none;border-radius:999px;width:18px;height:18px;padding:0;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);}
+.figCatLabel{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin:10px 0 4px;}
+.figCatLabel:first-child{margin-top:0;}
 
 .valTable td,.valTable th,.evalResultsTable td,.evalResultsTable th{padding:4px 8px;}
 .valTable td.valcell{text-align:center;cursor:pointer;}
@@ -348,7 +351,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-8";
+const APP_BUILD = "19/12/2026-9";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2088,16 +2091,26 @@ App.toggleFigureGroupe = function(cid,sid,groupeId,figId){
   const s = findSeance(cid,sid);
   const arr = groupFigureIds(s,groupeId);
   const occs = arr.filter(id=>figBaseId(id)===figId).map(figOccFromId);
-  if(occs.length>=MAX_FIG_PASSAGES) s.figuresParGroupe[groupeId] = arr.filter(id=>figBaseId(id)!==figId);
-  else{
-    // Le prochain passage prend le plus petit numéro d'occurrence encore libre (1..MAX), pas
-    // juste "occs.length+1" : si un numéro intermédiaire manque déjà (ex. seule l'occurrence 2
-    // est présente, suite à une ancienne anomalie), on comble ce trou plutôt que de recréer un
-    // doublon du même suffixe (qui rendait alors la figure invisible aux compteurs suivants).
-    let nextOcc = 1;
-    while(occs.includes(nextOcc)) nextOcc++;
-    arr.push(nextOcc===1 ? figId : figId+"__r"+nextOcc);
-  }
+  // Au maximum de passages, le clic sur la vignette ne fait plus rien : la désélection passe
+  // uniquement par le bouton ✕ (séparé), pour qu'un clic "de trop" ne puisse jamais être confondu
+  // avec un retrait volontaire (qui redonnait l'impression qu'une figure retirée "revenait").
+  if(occs.length>=MAX_FIG_PASSAGES) return;
+  // Le prochain passage prend le plus petit numéro d'occurrence encore libre (1..MAX), pas
+  // juste "occs.length+1" : si un numéro intermédiaire manque déjà (ex. seule l'occurrence 2
+  // est présente, suite à une ancienne anomalie), on comble ce trou plutôt que de recréer un
+  // doublon du même suffixe (qui rendait alors la figure invisible aux compteurs suivants).
+  let nextOcc = 1;
+  while(occs.includes(nextOcc)) nextOcc++;
+  arr.push(nextOcc===1 ? figId : figId+"__r"+nextOcc);
+  save(); render();
+};
+// Retire entièrement une figure d'un groupe (tous ses passages), indépendamment du clic sur la
+// vignette qui ne fait qu'ajouter un passage — évite d'avoir à cliquer jusqu'au maximum pour
+// pouvoir déselectionner une figure choisie une seule fois.
+App.removeFigureGroupe = function(cid,sid,groupeId,figId){
+  const s = findSeance(cid,sid);
+  const arr = groupFigureIds(s,groupeId);
+  s.figuresParGroupe[groupeId] = arr.filter(id=>figBaseId(id)!==figId);
   save(); render();
 };
 
@@ -2383,11 +2396,12 @@ function renderFiguresConfig(cid,c,s){
 
   if(s.numero<=3){
     return `<h4 style="font-size:12.5px;margin:14px 0 6px;color:var(--muted);">FIGURES — sélectionnez celles travaillées cette séance</h4>
+      ${bankGroupedByCategory(bank).map(grp=>`<div class="figCatLabel">${grp.label}</div>
       <div class="figGrid" style="margin-bottom:10px;">
-      ${bank.map(f=>`<div class="figThumb ${s.figuresAssignees.includes(f.id)?'selected':''}" onclick="App.toggleFigureAssignee('${cid}','${s.id}','${f.id}')">
+      ${grp.figs.map(f=>`<div class="figThumb ${s.figuresAssignees.includes(f.id)?'selected':''}" onclick="App.toggleFigureAssignee('${cid}','${s.id}','${f.id}')">
         <img src="${f.img}"><div class="name">${f.nom}</div>
       </div>`).join("")}
-      </div>`;
+      </div>`).join("")}`;
   }
 
   // Séances 4+ : chaque groupe choisit ses propres figures (préparation)
@@ -2410,19 +2424,21 @@ function renderFiguresConfig(cid,c,s){
         <span class="meta">${assignedIds.length} figure(s) choisie(s)</span>
       </div>
       <div class="acc-body">
-        <div class="hint" style="margin-bottom:6px;">Cliquer plusieurs fois sur une figure déjà sélectionnée pour la refaire (ex. un autre duo du groupe, ou porteur/voltigeur inversés) : jusqu'à ${MAX_FIG_PASSAGES} passages notés séparément. Un clic de plus que le maximum la désélectionne. Dans le tableau d'évaluation, les colonnes de figures peuvent ensuite être glissées pour les réordonner librement.</div>
+        <div class="hint" style="margin-bottom:6px;">Cliquer sur une figure déjà sélectionnée l'ajoute une fois de plus (ex. un autre duo du groupe, ou porteur/voltigeur inversés) : jusqu'à ${MAX_FIG_PASSAGES} passages notés séparément. Utiliser le ✕ pour la retirer entièrement. Dans le tableau d'évaluation, les colonnes de figures peuvent ensuite être glissées pour les réordonner librement.</div>
+        ${bankGroupedByCategory(bank).map(grp=>`<div class="figCatLabel">${grp.label}</div>
         <div class="figGrid">
-        ${bank.map(f=>{
+        ${grp.figs.map(f=>{
           const cnt = assignedIds.filter(id=>figBaseId(id)===f.id).length;
-          const title = cnt>=MAX_FIG_PASSAGES ? `Sélectionnée ${cnt} fois (maximum) — clic pour désélectionner`
-            : cnt>0 ? `Sélectionnée ${cnt} fois — clic pour un passage de plus`
+          const title = cnt>=MAX_FIG_PASSAGES ? `Sélectionnée ${cnt} fois (maximum) — ✕ pour retirer`
+            : cnt>0 ? `Sélectionnée ${cnt} fois — clic pour un passage de plus, ✕ pour retirer`
             : 'Clic pour sélectionner';
           return `<div class="figThumb ${cnt>0?'selected':''} ${cnt>1?'selected2':''}" onclick="App.toggleFigureGroupe('${cid}','${s.id}','${g.id}','${f.id}')" title="${title}">
           <img src="${f.img}"><div class="name">${f.nom}</div>
           ${cnt>1?`<div class="figCount">×${cnt}</div>`:''}
+          ${cnt>0?`<button type="button" class="figRemoveBtn" onclick="event.stopPropagation();App.removeFigureGroupe('${cid}','${s.id}','${g.id}','${f.id}')" title="Retirer cette figure du groupe">✕</button>`:''}
         </div>`;
         }).join("")}
-        </div>
+        </div>`).join("")}
       </div>
     </div>`;
   }).join("");
@@ -2540,6 +2556,16 @@ function gradingUnitKeyForStudent(s,eid){
 function figCategory(nom){
   const m = (nom||"").trim().match(/^(QUIN|GYM|[DTQ])/i);
   return m ? m[1].toUpperCase() : null;
+}
+const FIG_CAT_ORDER = ["D","T","Q","QUIN","GYM"];
+const FIG_CAT_LABELS = {D:"Duos", T:"Trios", Q:"Quatuors", QUIN:"Quintuors", GYM:"Séries gymniques"};
+// Regroupe la banque de figures par catégorie (une ligne par catégorie à l'affichage),
+// dans un ordre fixe, plutôt que l'ordre d'ajout qui mélangeait les catégories.
+function bankGroupedByCategory(bank){
+  const groups = FIG_CAT_ORDER.map(cat=>({cat, label:FIG_CAT_LABELS[cat], figs:bank.filter(f=>figCategory(f.nom)===cat)}));
+  const autres = bank.filter(f=>!FIG_CAT_ORDER.includes(figCategory(f.nom)));
+  if(autres.length) groups.push({cat:null, label:"Autres", figs:autres});
+  return groups.filter(g=>g.figs.length>0);
 }
 // Duos (D), trios (T) et séries gymniques (GYM) sont notés individuellement ;
 // quatuors (Q) et quintets (QUIN) sont notés collectivement pour tout le groupe.
