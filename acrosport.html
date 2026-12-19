@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "17/12/2026-1";
+const APP_BUILD = "19/12/2026-1";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -666,6 +666,13 @@ function mergeValue(base, a, b){
       const inA = Object.prototype.hasOwnProperty.call(a,k);
       const inB = Object.prototype.hasOwnProperty.call(b,k);
       const inBase = isPlainObject(base) && Object.prototype.hasOwnProperty.call(base,k);
+      // elevesSupprimesIds : liste de suppressions explicites d'élèves (tombstones). Toujours
+      // unie (jamais un simple choix d'un côté), pour qu'une suppression manuelle faite sur un
+      // appareil ne soit jamais perdue au profit d'une suppression faite sur l'autre appareil.
+      if(k==="elevesSupprimesIds"){
+        out[k] = Array.from(new Set([...(inA?a[k]:[]), ...(inB?b[k]:[])]));
+        return;
+      }
       if(inA && inB){
         out[k] = mergeValue(inBase?base[k]:undefined, a[k], b[k]);
       } else if(inA && !inB){
@@ -674,6 +681,14 @@ function mergeValue(base, a, b){
         if(!(inBase && JSON.stringify(base[k])===JSON.stringify(b[k]))) out[k] = b[k];
       }
     });
+    // Une suppression explicite d'élève (via le bouton ✕, onglet Élèves) doit toujours
+    // l'emporter, même si l'autre appareil a modifié une note de cet élève depuis : on retire
+    // du résultat fusionné tout élève dont l'id figure dans les tombstones, après la fusion
+    // générique de "eleves" (qui sinon pourrait le faire réapparaître si jugé "modifié").
+    if(Array.isArray(out.eleves) && Array.isArray(out.elevesSupprimesIds) && out.elevesSupprimesIds.length>0){
+      const tomb = new Set(out.elevesSupprimesIds);
+      out.eleves = out.eleves.filter(e=>!tomb.has(e.id));
+    }
     return out;
   }
   return mergeLeaf(base, a, b);
@@ -1457,6 +1472,7 @@ function newClasseObj(nom){
   return {
     nom,
     eleves: [],
+    elevesSupprimesIds: [],
     seances: [],
     gym: initGymResults(),
     evalFinale: initEvalFinale()
@@ -1561,7 +1577,9 @@ App.ajouterEleveManuel = function(cid){
 
 App.supprimerEleve = function(cid,eid){
   const c = classe(cid);
-  if(!confirm("Retirer cet élève de la classe ?")) return;
+  if(!confirm("Retirer cet élève de la classe ? (définitif, y compris ses notes déjà saisies, et sur tous les appareils après synchronisation)")) return;
+  if(!c.elevesSupprimesIds) c.elevesSupprimesIds = [];
+  if(!c.elevesSupprimesIds.includes(eid)) c.elevesSupprimesIds.push(eid);
   c.eleves = c.eleves.filter(e=>e.id!==eid);
   save(); render();
 };
