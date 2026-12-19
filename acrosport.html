@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-5";
+const APP_BUILD = "19/12/2026-6";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -699,6 +699,11 @@ function isPlainObject(v){ return !!v && typeof v==="object" && !Array.isArray(v
 function isIdArray(arr){
   return Array.isArray(arr) && arr.length>0 && arr.every(x=>x && typeof x==="object" && typeof x.id==="string");
 }
+// Un tableau "plat" de jetons (ids d'élèves dans membres/absents/dispenses, ids de figures dans
+// figuresAssignees/figuresParGroupe...) : chaque élément EST son propre identifiant.
+function isPrimitiveArray(arr){
+  return Array.isArray(arr) && arr.every(x=>typeof x==="string" || typeof x==="number");
+}
 // Conflit sur une feuille (valeur non-fusionnable finement) : si un seul côté a changé par
 // rapport à l'ancêtre, on garde ce changement ; sinon (vrai conflit, ou pas d'ancêtre connu),
 // on choisit de façon déterministe (même résultat quel que soit l'appareil qui calcule).
@@ -736,6 +741,29 @@ function mergeIdArray(base, a, b){
   });
   return out;
 }
+// Fusionne un tableau "plat" de jetons (membres, absents, dispenses, figuresAssignees,
+// figuresParGroupe[groupe]...) par union, selon le même principe que mergeIdArray (un jeton
+// présent d'un seul côté et absent de l'ancêtre est un ajout à conserver ; un jeton présent dans
+// l'ancêtre et toujours présent d'un côté mais disparu de l'autre est une suppression à
+// respecter). Sans cela, deux ajouts concurrents différents (ex. une figure cochée sur chaque
+// appareil pour le même groupe, dans le même intervalle de synchro) se traitaient comme un
+// conflit "tout ou rien" pouvant faire disparaître l'un des deux ajouts.
+function mergeStringArray(base, a, b){
+  const baseSet = new Set(Array.isArray(base) ? base : []);
+  const aArr = a||[], bArr = b||[];
+  const aSet = new Set(aArr), bSet = new Set(bArr);
+  const order = [], seen = new Set();
+  aArr.forEach(x=>{ if(!seen.has(x)){ order.push(x); seen.add(x); } });
+  bArr.forEach(x=>{ if(!seen.has(x)){ order.push(x); seen.add(x); } });
+  const out = [];
+  order.forEach(x=>{
+    const inA = aSet.has(x), inB = bSet.has(x), inBase = baseSet.has(x);
+    if(inA && inB) out.push(x);
+    else if(inA && !inB){ if(!inBase) out.push(x); }
+    else if(inB && !inA){ if(!inBase) out.push(x); }
+  });
+  return out;
+}
 // Fusionne récursivement deux valeurs JSON (objets, tableaux d'entités, tableaux simples,
 // valeurs) à partir de leur ancêtre commun éventuel.
 function mergeValue(base, a, b){
@@ -743,7 +771,10 @@ function mergeValue(base, a, b){
   if(b===undefined) return a;
   if(JSON.stringify(a)===JSON.stringify(b)) return a;
   if(isIdArray(a) || isIdArray(b) || isIdArray(base)) return mergeIdArray(base, a, b);
-  if(Array.isArray(a) && Array.isArray(b)) return mergeLeaf(base, a, b);
+  if(Array.isArray(a) && Array.isArray(b)){
+    if(isPrimitiveArray(a) && isPrimitiveArray(b)) return mergeStringArray(base, a, b);
+    return mergeLeaf(base, a, b);
+  }
   if(isPlainObject(a) && isPlainObject(b)){
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
     if(isPlainObject(base)) Object.keys(base).forEach(k=>keys.add(k));
