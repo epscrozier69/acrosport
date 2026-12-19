@@ -223,8 +223,6 @@ td.dropTarget:hover{background:var(--brand-light);}
 .figThumb.selected2{border-color:#e67700;box-shadow:0 0 0 2px #ffd8a8;}
 .figThumb .figCount{position:absolute;top:-7px;right:-7px;background:#e67700;color:#fff;font-size:10px;font-weight:800;line-height:1;border-radius:999px;padding:3px 5px;box-shadow:0 1px 3px rgba(0,0,0,.3);}
 .figThumb .figRemoveBtn{position:absolute;top:-7px;left:-7px;background:#e03131;color:#fff;font-size:11px;font-weight:800;line-height:1;border:none;border-radius:999px;width:18px;height:18px;padding:0;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);}
-.figCatLabel{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin:10px 0 4px;}
-.figCatLabel:first-child{margin-top:0;}
 
 .valTable td,.valTable th,.evalResultsTable td,.evalResultsTable th{padding:4px 8px;}
 .valTable td.valcell{text-align:center;cursor:pointer;}
@@ -351,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-9";
+const APP_BUILD = "19/12/2026-10";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2396,8 +2394,7 @@ function renderFiguresConfig(cid,c,s){
 
   if(s.numero<=3){
     return `<h4 style="font-size:12.5px;margin:14px 0 6px;color:var(--muted);">FIGURES — sélectionnez celles travaillées cette séance</h4>
-      ${bankGroupedByCategory(bank).map(grp=>`<div class="figCatLabel">${grp.label}</div>
-      <div class="figGrid" style="margin-bottom:10px;">
+      ${bankGroupedByCategory(bank).map(grp=>`<div class="figGrid" style="margin-bottom:10px;">
       ${grp.figs.map(f=>`<div class="figThumb ${s.figuresAssignees.includes(f.id)?'selected':''}" onclick="App.toggleFigureAssignee('${cid}','${s.id}','${f.id}')">
         <img src="${f.img}"><div class="name">${f.nom}</div>
       </div>`).join("")}
@@ -2425,8 +2422,7 @@ function renderFiguresConfig(cid,c,s){
       </div>
       <div class="acc-body">
         <div class="hint" style="margin-bottom:6px;">Cliquer sur une figure déjà sélectionnée l'ajoute une fois de plus (ex. un autre duo du groupe, ou porteur/voltigeur inversés) : jusqu'à ${MAX_FIG_PASSAGES} passages notés séparément. Utiliser le ✕ pour la retirer entièrement. Dans le tableau d'évaluation, les colonnes de figures peuvent ensuite être glissées pour les réordonner librement.</div>
-        ${bankGroupedByCategory(bank).map(grp=>`<div class="figCatLabel">${grp.label}</div>
-        <div class="figGrid">
+        ${bankGroupedByCategory(bank).map(grp=>`<div class="figGrid">
         ${grp.figs.map(f=>{
           const cnt = assignedIds.filter(id=>figBaseId(id)===f.id).length;
           const title = cnt>=MAX_FIG_PASSAGES ? `Sélectionnée ${cnt} fois (maximum) — ✕ pour retirer`
