@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-15";
+const APP_BUILD = "19/12/2026-16";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2592,12 +2592,15 @@ function gradingUnitKeyForStudent(s,eid){
   return g ? g.id : null;
 }
 
+// "DY" (figures dynamiques) doit être testé avant "[DTQ]" dans l'alternative ci-dessous, sinon
+// "DY1" ne matcherait que le "D" isolé (l'alternation regex s'arrête à la première qui matche,
+// sans chercher une correspondance plus longue) et serait à tort classé comme un Duo.
 function figCategory(nom){
-  const m = (nom||"").trim().match(/^(QUIN|GYM|[DTQ])/i);
+  const m = (nom||"").trim().match(/^(QUIN|GYM|DY|[DTQ])/i);
   return m ? m[1].toUpperCase() : null;
 }
-const FIG_CAT_ORDER = ["D","T","Q","QUIN","GYM"];
-const FIG_CAT_LABELS = {D:"Duos", T:"Trios", Q:"Quatuors", QUIN:"Quintuors", GYM:"Séries gymniques"};
+const FIG_CAT_ORDER = ["D","T","Q","QUIN","DY","GYM"];
+const FIG_CAT_LABELS = {D:"Duos", T:"Trios", Q:"Quatuors", QUIN:"Quintuors", DY:"Figures dynamiques", GYM:"Séries gymniques"};
 // Regroupe la banque de figures par catégorie (une ligne par catégorie à l'affichage),
 // dans un ordre fixe, plutôt que l'ordre d'ajout qui mélangeait les catégories.
 function bankGroupedByCategory(bank){
@@ -2606,18 +2609,18 @@ function bankGroupedByCategory(bank){
   if(autres.length) groups.push({cat:null, label:"Autres", figs:autres});
   return groups.filter(g=>g.figs.length>0);
 }
-// Duos (D), trios (T) et séries gymniques (GYM) sont notés individuellement ;
-// quatuors (Q) et quintets (QUIN) sont notés collectivement pour tout le groupe.
+// Duos (D), trios (T), séries gymniques (GYM) et figures dynamiques (DY) sont notés
+// individuellement ; quatuors (Q) et quintets (QUIN) sont notés collectivement pour tout le groupe.
 function isIndivFig(f){
   const cat = figCategory(f.nom);
-  return cat==="D" || cat==="T" || cat==="GYM";
+  return cat==="D" || cat==="T" || cat==="GYM" || cat==="DY";
 }
 function figureValeurAuto(nom){
   const s = (nom||"").trim();
   const numMatch = s.match(/(\d+)\s*$/);
   if(!numMatch) return null;
   const n = parseInt(numMatch[1],10);
-  const catMatch = s.match(/^(QUIN|GYM|[DTQ])/i);
+  const catMatch = s.match(/^(QUIN|GYM|DY|[DTQ])/i);
   const cat = catMatch ? catMatch[1].toUpperCase() : null;
   if(cat==="D" || cat==="T"){
     if(n>=1 && n<=4) return 1;
@@ -2625,7 +2628,7 @@ function figureValeurAuto(nom){
     if(n>=9 && n<=12) return 3;
     return null;
   }
-  if(cat==="Q" || cat==="QUIN" || cat==="GYM"){
+  if(cat==="Q" || cat==="QUIN" || cat==="GYM" || cat==="DY"){
     if(n>=1 && n<=2) return 1;
     if(n>=3 && n<=4) return 2;
     if(n>=5 && n<=6) return 3;
@@ -3331,10 +3334,11 @@ function renderExigences(){
       <div class="row" style="margin:10px 0;">
         <button class="btn primary" onclick="document.getElementById('hiddenImgInput').dataset.target='figuresTableImg';document.getElementById('hiddenImgInput').click()">📁 ${n.figuresTableImg?'Remplacer':'Importer'} l'image du tableau de figures</button>
         <button class="btn" onclick="document.getElementById('hiddenFigureInput').click()">➕ Ajouter directement des images à la banque</button>
+        <button class="btn" onclick="App.copierFiguresCommunesAutreNiveau()" title="Copie les Duos/Trios/Quatuors/Quintuors de l'autre niveau (identiques pour les deux niveaux), sans toucher aux Séries gymniques ni aux figures dynamiques (DY) propres à ce niveau">🔁 Copier Duos/Trios/Quatuors/Quintuors depuis ${LEVEL_DEFAULTS[STATE.niveauActif==="3eme"?"4eme":"3eme"].label}</button>
       </div>
       <div id="cropZone"></div>
       <h4 style="font-size:12.5px;margin:14px 0 6px;color:var(--muted);">BANQUE ACTUELLE (${bank.length})</h4>
-      <div class="hint" style="margin-bottom:6px;">Valeur pour l'évaluation finale déduite automatiquement du numéro dans le nom de la figure : se terminant par 1 à 4 = 🟧 1 point, 5 à 8 = 🟩 2 points, 9 à 12 = 🟢 3 points.</div>
+      <div class="hint" style="margin-bottom:6px;">Valeur pour l'évaluation finale déduite automatiquement du numéro dans le nom de la figure — Duos/Trios (D/T) : 1 à 4 = 🟧 1 point, 5 à 8 = 🟩 2 points, 9 à 12 = 🟢 3 points · Quatuors/Quintuors/Séries gymniques/Figures dynamiques (Q/QUIN/GYM/DY) : 1-2 = 🟧 1 point, 3-4 = 🟩 2 points, 5-6 = 🟢 3 points.</div>
       <div class="bankGallery">
       ${bank.map(f=>{
         const val = figureValeurAuto(f.nom);
@@ -3460,6 +3464,29 @@ App.supprimerFigureBanque = function(fid){
   if(!confirm("Supprimer cette figure de la banque ?")) return;
   const n = niveau();
   n.figuresBank = n.figuresBank.filter(f=>f.id!==fid);
+  save(); render();
+};
+// Les Duos/Trios/Quatuors/Quintuors sont identiques pour les deux niveaux (contrairement aux
+// Séries gymniques et aux figures dynamiques (DY), propres à chaque niveau) : remplace la banque
+// de ces catégories du niveau actif par celle de l'autre niveau, en clonant les figures (nouveaux
+// id) pour ne jamais faire dépendre un niveau de l'autre.
+const FIG_CAT_COMMUNES = ["D","T","Q","QUIN"];
+App.copierFiguresCommunesAutreNiveau = function(){
+  const target = STATE.niveauActif;
+  const source = target==="3eme" ? "4eme" : "3eme";
+  const srcFigs = STATE.niveaux[source].figuresBank.filter(f=>FIG_CAT_COMMUNES.includes(figCategory(f.nom)));
+  if(srcFigs.length===0){
+    alert("Aucune figure Duo/Trio/Quatuor/Quintuor trouvée dans la banque "+LEVEL_DEFAULTS[source].label+".");
+    return;
+  }
+  const tgtBank = STATE.niveaux[target].figuresBank;
+  const existing = tgtBank.filter(f=>FIG_CAT_COMMUNES.includes(figCategory(f.nom))).length;
+  const msg = existing>0
+    ? `Remplacer les ${existing} figure(s) Duo/Trio/Quatuor/Quintuor déjà présentes dans la banque ${LEVEL_DEFAULTS[target].label} par les ${srcFigs.length} figures de la banque ${LEVEL_DEFAULTS[source].label} ?\n\nLes Séries gymniques et les figures dynamiques (DY) de ce niveau ne sont pas touchées.`
+    : `Copier les ${srcFigs.length} figures Duo/Trio/Quatuor/Quintuor de la banque ${LEVEL_DEFAULTS[source].label} vers la banque ${LEVEL_DEFAULTS[target].label} ?`;
+  if(!confirm(msg)) return;
+  const copies = srcFigs.map(f=>Object.assign(cloneDeep(f), {id:uid("fig")}));
+  STATE.niveaux[target].figuresBank = tgtBank.filter(f=>!FIG_CAT_COMMUNES.includes(figCategory(f.nom))).concat(copies);
   save(); render();
 };
 App.supprimerGrille = function(){
