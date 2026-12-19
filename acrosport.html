@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-24";
+const APP_BUILD = "19/12/2026-25";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2969,7 +2969,20 @@ function renderEvalResultsTable(cid,c,s,embedded){
 
   s.implication = s.implication || {};
   s.attitude = s.attitude || {};
-  const cellTier = (cur,field,eid)=> `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;white-space:nowrap;" onclick="App.cycleStudentField('${cid}','${s.id}','${field}','${eid}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||''}</td>`;
+  s.absents = s.absents || [];
+  s.dispenses = s.dispenses || [];
+  const indispoLabel = eid => s.absents.includes(eid) ? "Abs" : s.dispenses.includes(eid) ? "Disp" : null;
+  const cellTier = (cur,field,eid)=>{
+    const lbl = indispoLabel(eid);
+    if(lbl) return `<td style="color:var(--muted);font-style:italic;white-space:nowrap;">${lbl}</td>`;
+    return `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;white-space:nowrap;" onclick="App.cycleStudentField('${cid}','${s.id}','${field}','${eid}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||''}</td>`;
+  };
+  const domainCell = (eid,d)=>{
+    const lbl = indispoLabel(eid);
+    if(lbl) return `<td style="color:var(--muted);font-style:italic;white-space:nowrap;">${lbl}</td>`;
+    const t = seanceGroupTier(s,eid,d.key);
+    return `<td class="${t?'tdTier-'+t:''}">${t||''}</td>`;
+  };
 
   const specCellFor = eid => `<td style="text-align:center;white-space:nowrap;cursor:pointer;" onclick="App.decrementSpectateur('${cid}','${s.id}','${eid}')" title="Cliquer : -1">
     ${spectateurValue(s,eid)}/20
@@ -2977,13 +2990,13 @@ function renderEvalResultsTable(cid,c,s,embedded){
   </td>`;
 
   const rowSansGroupe = e => `<tr><td class="grCell">—</td><td>—</td><td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>
-    ${domains.map(()=>`<td></td>`).join("")}
+    ${domains.map(d=>domainCell(e.id,d)).join("")}
     ${cellTier(s.implication[e.id]||null,'implication',e.id)}
     ${cellTier(s.attitude[e.id]||null,'attitude',e.id)}
     ${specCellFor(e.id)}
   </tr>`;
 
-  html += `<div class="table-wrap evalResultsTable resultsTable" style="max-height:none;overflow-y:visible;"><table><thead><tr>
+  html += `<div class="table-wrap evalResultsTable resultsTable" style="max-height:calc(100vh - 260px);"><table><thead><tr>
     <th>GR</th><th>N°</th><th>Nom</th>
     ${domains.map(d=>`<th>${d.label}</th>`).join("")}
     <th>Implication</th><th>Attitude</th><th>Spectateurs</th>
@@ -2995,10 +3008,7 @@ function renderEvalResultsTable(cid,c,s,embedded){
       if(!info){ html += rowSansGroupe(e); return; }
       const gBg = GROUP_BG[info.gidx%GROUP_BG.length], gBorder = GROUP_BORDER[info.gidx%GROUP_BORDER.length];
       html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};"><td class="grCell" style="background:${gBg};color:${gBorder};">${info.gidx+1}</td><td>${info.mi+1}</td><td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>`;
-      domains.forEach(d=>{
-        const t = seanceGroupTier(s,e.id,d.key);
-        html += `<td class="${t?'tdTier-'+t:''}">${t||''}</td>`;
-      });
+      domains.forEach(d=>{ html += domainCell(e.id,d); });
       html += cellTier(s.implication[e.id]||null,'implication',e.id);
       html += cellTier(s.attitude[e.id]||null,'attitude',e.id);
       html += specCellFor(e.id);
@@ -3017,10 +3027,7 @@ function renderEvalResultsTable(cid,c,s,embedded){
           <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','${s.id}','${g.id}','${mid}',1)" ${mi===g.membresValides.length-1?'disabled':''} title="Descendre">▼</button>
         </td>
         <td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>`;
-        domains.forEach(d=>{
-          const t = seanceGroupTier(s,mid,d.key);
-          html += `<td class="${t?'tdTier-'+t:''}">${t||''}</td>`;
-        });
+        domains.forEach(d=>{ html += domainCell(mid,d); });
         html += cellTier(s.implication[mid]||null,'implication',mid);
         html += cellTier(s.attitude[mid]||null,'attitude',mid);
         html += specCellFor(mid);
