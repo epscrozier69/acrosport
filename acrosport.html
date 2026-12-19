@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-26";
+const APP_BUILD = "19/12/2026-27";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1088,7 +1088,13 @@ async function bkStartup(){
   bkUpdateReminder();
 }
 document.addEventListener("visibilitychange", ()=>{
-  if(document.visibilityState==="hidden"){ if(bkDirty) bkSnapshot("fermeture de l'application"); }
+  if(document.visibilityState==="hidden"){
+    if(bkDirty) bkSnapshot("fermeture de l'application");
+    // Un envoi au cloud programmé (debounce de 2,5s après la dernière saisie) ne se déclenche
+    // jamais si l'appareil est fermé/mis en arrière-plan avant son échéance : on force l'envoi
+    // immédiatement dès que l'app passe en arrière-plan, pour ne pas perdre la dernière saisie.
+    if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer=null; App.syncPush(false); }
+  }
   else bkUpdateReminder();
 });
 
