@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-4";
+const APP_BUILD = "19/12/2026-5";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -461,13 +461,96 @@ const STORAGE_KEY = "acrosportState_v1";
 // copies automatiques horodatées dans IndexedDB (distinct du localStorage), consultables
 // et restaurables depuis « 🛡️ Protection », en plus de la synchronisation cloud et de
 // l'export/import JSON manuel.
-const BK_DB = "acro_backups", BK_STORE = "snaps";
+const BK_DB = "acro_backups", BK_STORE = "snaps", IMG_STORE = "images";
 const BK_EVERY_MS = 10*60*1000;
 const BK_EXPORT_KEY = "acrosportLastExport";
 const BK_REMIND_MS = 7*24*3600*1000;
 const BK_PREV_KEY = "acrosportStatePrev";
 let bkLastAt = 0, bkDirty = false, bkSaveAlerted = false;
 let bkQueue = Promise.resolve();
+
+// Les images (tableau de figures, grille d'évaluation, vignettes de la banque de figures) sont
+// volumineuses une fois encodées en base64 : les garder dans le JSON de localStorage sature vite
+// son quota (quelques Mo), qui est partagé avec tout le reste des données (« espace plein »).
+// Elles sont donc gardées dans IndexedDB (quota bien plus grand), et seule une référence courte
+// est écrite dans localStorage. STATE en mémoire garde toujours les images réelles (rendu, export
+// de fichier et synchro cloud restent inchangés) : seule l'écriture dans localStorage est allégée.
+const IMG_REF_PREFIX = "@idbimg:";
+function imgIsRaw(v){ return typeof v==="string" && v.indexOf("data:")===0; }
+function imgIsRef(v){ return typeof v==="string" && v.indexOf(IMG_REF_PREFIX)===0; }
+function imgKeyOf(v){ return v.slice(IMG_REF_PREFIX.length); }
+function imgGet(key){
+  return bkOpen().then(db=>new Promise((ok,ko)=>{
+    const r = db.transaction(IMG_STORE).objectStore(IMG_STORE).get(key);
+    r.onsuccess = ()=>{ db.close(); ok(r.result); };
+    r.onerror = ()=>{ db.close(); ko(r.error); };
+  })).catch(()=>undefined);
+}
+function imgPut(key, dataUrl){
+  return bkOpen().then(db=>new Promise((ok,ko)=>{
+    const tx = db.transaction(IMG_STORE,"readwrite");
+    tx.objectStore(IMG_STORE).put(dataUrl, key);
+    tx.oncomplete = ()=>{ db.close(); ok(); };
+    tx.onerror = tx.onabort = ()=>{ db.close(); ko(tx.error); };
+  }));
+}
+let imgQueue = Promise.resolve();
+const imgLastWritten = new Map(); // key -> dataUrl déjà écrit, pour éviter de réécrire à chaque save()
+function imgPutQueued(key, dataUrl){
+  if(imgLastWritten.get(key)===dataUrl) return;
+  imgLastWritten.set(key, dataUrl);
+  imgQueue = imgQueue.then(()=>imgPut(key,dataUrl)).catch(e=>console.warn("Écriture image IndexedDB échouée", e));
+}
+// Construit, pour l'écriture dans localStorage uniquement, une copie de STATE où les images
+// brutes (data:...) sont remplacées par une référence ; les octets réels sont en file d'attente
+// d'écriture vers IndexedDB (voir imgPutQueued). N'altère jamais l'objet STATE lui-même.
+function buildSlimStateForStorage(){
+  const slim = Object.assign({}, STATE, { niveaux: {} });
+  Object.keys(STATE.niveaux||{}).forEach(nk=>{
+    const n = STATE.niveaux[nk];
+    const slimN = Object.assign({}, n);
+    if(imgIsRaw(n.figuresTableImg)){
+      const key = "figuresTableImg_"+nk;
+      imgPutQueued(key, n.figuresTableImg);
+      slimN.figuresTableImg = IMG_REF_PREFIX+key;
+    }
+    if(imgIsRaw(n.grilleEvalImg)){
+      const key = "grilleEvalImg_"+nk;
+      imgPutQueued(key, n.grilleEvalImg);
+      slimN.grilleEvalImg = IMG_REF_PREFIX+key;
+    }
+    slimN.figuresBank = (n.figuresBank||[]).map(f=>{
+      if(!imgIsRaw(f.img)) return f;
+      const key = "figimg_"+f.id;
+      imgPutQueued(key, f.img);
+      return Object.assign({}, f, { img: IMG_REF_PREFIX+key });
+    });
+    slim.niveaux[nk] = slimN;
+  });
+  return slim;
+}
+// Remplace en mémoire, dans STATE, toute référence d'image (après chargement depuis localStorage,
+// ou restauration d'une sauvegarde/synchro) par les octets réels lus depuis IndexedDB. Une
+// référence introuvable (cas anormal) est effacée plutôt que laissée telle quelle, pour ne jamais
+// propager une référence locale vers l'export ou la synchro cloud. Retourne true si une image a
+// été hydratée (pour savoir s'il faut réafficher).
+async function hydrateStateImages(){
+  const jobs = [];
+  Object.keys(STATE.niveaux||{}).forEach(nk=>{
+    const n = STATE.niveaux[nk];
+    if(imgIsRef(n.figuresTableImg)){
+      jobs.push(imgGet(imgKeyOf(n.figuresTableImg)).then(v=>{ n.figuresTableImg = v||null; }));
+    }
+    if(imgIsRef(n.grilleEvalImg)){
+      jobs.push(imgGet(imgKeyOf(n.grilleEvalImg)).then(v=>{ n.grilleEvalImg = v||null; }));
+    }
+    (n.figuresBank||[]).forEach(f=>{
+      if(imgIsRef(f.img)) jobs.push(imgGet(imgKeyOf(f.img)).then(v=>{ f.img = v||null; }));
+    });
+  });
+  if(jobs.length) await Promise.all(jobs);
+  return jobs.length>0;
+}
 
 function freshState(){
   return {
@@ -497,7 +580,10 @@ let saveTimer=null;
 function save(){
   STATE.lastModified = Date.now();
   STATE.rev = (STATE.rev||0) + 1; // compteur de révision, insensible au décalage d'horloge entre appareils
-  const json = JSON.stringify(STATE);
+  // STATE garde les images réelles (export de fichier, synchro cloud) ; seule l'écriture dans
+  // localStorage est allégée (images remplacées par une référence IndexedDB, voir plus haut),
+  // pour ne jamais saturer son quota, bien plus restreint que celui d'IndexedDB.
+  const json = JSON.stringify(buildSlimStateForStorage());
   try{
     localStorage.setItem(STORAGE_KEY, json);
   }catch(e){
@@ -805,8 +891,12 @@ App.syncForcePull = function(){
    ========================================================================= */
 function bkOpen(){
   return new Promise((ok,ko)=>{
-    const r = indexedDB.open(BK_DB, 1);
-    r.onupgradeneeded = ()=> r.result.createObjectStore(BK_STORE, {keyPath:"ts"});
+    const r = indexedDB.open(BK_DB, 2);
+    r.onupgradeneeded = ()=>{
+      const db = r.result;
+      if(!db.objectStoreNames.contains(BK_STORE)) db.createObjectStore(BK_STORE, {keyPath:"ts"});
+      if(!db.objectStoreNames.contains(IMG_STORE)) db.createObjectStore(IMG_STORE);
+    };
     r.onsuccess = ()=> ok(r.result);
     r.onerror = ()=> ko(r.error);
   });
@@ -894,8 +984,9 @@ App.openProtectionModal = async function(){
   `);
 };
 
-function bkApply(json){
+async function bkApply(json){
   STATE = JSON.parse(json);
+  await hydrateStateImages();
   save();
   App.closeModal();
   render();
@@ -918,13 +1009,14 @@ function snapshotLocalBeforeOverwrite(){
     if(current){ bkSnapshot("avant synchro", current); localStorage.setItem(BK_PREV_KEY, current); }
   }catch(e){}
 }
-App.undoLastSyncOverwrite = function(){
+App.undoLastSyncOverwrite = async function(){
   let prev;
   try{ prev = localStorage.getItem(BK_PREV_KEY); }catch(e){}
   if(!prev){ alert("Aucune sauvegarde de secours disponible sur cet appareil."); return; }
   if(!confirm("Restaurer les données telles qu'elles étaient sur cet appareil juste avant la dernière synchro reçue ?")) return;
   try{
     STATE = JSON.parse(prev);
+    await hydrateStateImages();
     save();
     App.closeModal();
     render();
@@ -3494,13 +3586,14 @@ document.getElementById("hiddenFileInput").addEventListener("change", function(e
   const f = e.target.files[0];
   if(!f) return;
   const reader = new FileReader();
-  reader.onload = function(){
+  reader.onload = async function(){
     try{
       const data = JSON.parse(reader.result);
       if(!data.niveaux) throw new Error("format invalide");
       if(!confirm("Remplacer les données actuelles par celles de ce fichier ?\n\nUne copie de secours de l'état actuel sera gardée (onglet « 🛡️ Protection »).")) return;
       bkSnapshot("avant import d'un fichier");
       STATE = data;
+      await hydrateStateImages();
       save(); render();
     }catch(err){ alert("Fichier invalide : "+err.message); }
   };
@@ -3528,16 +3621,21 @@ if("serviceWorker" in navigator){
     navigator.serviceWorker.register("service-worker.js").catch(()=>{});
   });
 }
-render();
-if(getSyncUrl()){
-  App.syncPull(false);
-  // Resynchronisation automatique en arrière-plan pendant que l'app reste ouverte
-  // (en plus de la récupération à l'ouverture et de l'envoi après chaque modification).
-  setInterval(()=>{ if(getSyncUrl()) App.syncPull(false); }, 30000);
-} else {
-  save();
-}
-bkStartup();
+// On hydrate d'abord les images (références IndexedDB → octets réels) avant le premier rendu et
+// toute synchro, pour que STATE en mémoire ne contienne jamais de référence le temps d'un rendu
+// ou d'un envoi au cloud (voir buildSlimStateForStorage/hydrateStateImages plus haut).
+hydrateStateImages().then(()=>{
+  render();
+  if(getSyncUrl()){
+    App.syncPull(false);
+    // Resynchronisation automatique en arrière-plan pendant que l'app reste ouverte
+    // (en plus de la récupération à l'ouverture et de l'envoi après chaque modification).
+    setInterval(()=>{ if(getSyncUrl()) App.syncPull(false); }, 30000);
+  } else {
+    save();
+  }
+  bkStartup();
+});
 </script>
 </body>
 </html>
