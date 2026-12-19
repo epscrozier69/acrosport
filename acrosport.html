@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-7";
+const APP_BUILD = "19/12/2026-8";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2052,12 +2052,15 @@ App.toggleFigureAssignee = function(cid,sid,figId){
 // (ex. "d5", puis "d5__r2") qui ne change pas quand on réordonne les figures (glisser-déposer),
 // pour que la note de chaque passage reste attachée à la bonne colonne quelle que soit sa place.
 const MAX_FIG_PASSAGES = 4;
+// indexOf (premier "__r"), pas lastIndexOf : si un id a été doublement suffixé par le passé
+// (voir App.toggleFigureGroupe), ne garder que le tout premier suffixe permet de retrouver le
+// bon id de figure de base au lieu de rester "invisible" aux compteurs (auto-réparation).
 function figBaseId(instanceId){
-  const i = instanceId.lastIndexOf("__r");
+  const i = instanceId.indexOf("__r");
   return i>=0 ? instanceId.slice(0,i) : instanceId;
 }
 function figOccFromId(instanceId){
-  const i = instanceId.lastIndexOf("__r");
+  const i = instanceId.indexOf("__r");
   return i>=0 ? parseInt(instanceId.slice(i+3),10) : 1;
 }
 // Ancien format : une figure sélectionnée plusieurs fois était stockée comme id répété tel
@@ -2084,9 +2087,17 @@ function groupFigureIds(obj,groupId){
 App.toggleFigureGroupe = function(cid,sid,groupeId,figId){
   const s = findSeance(cid,sid);
   const arr = groupFigureIds(s,groupeId);
-  const count = arr.filter(id=>figBaseId(id)===figId).length;
-  if(count>=MAX_FIG_PASSAGES) s.figuresParGroupe[groupeId] = arr.filter(id=>figBaseId(id)!==figId);
-  else arr.push(count===0 ? figId : figId+"__r"+(count+1));
+  const occs = arr.filter(id=>figBaseId(id)===figId).map(figOccFromId);
+  if(occs.length>=MAX_FIG_PASSAGES) s.figuresParGroupe[groupeId] = arr.filter(id=>figBaseId(id)!==figId);
+  else{
+    // Le prochain passage prend le plus petit numéro d'occurrence encore libre (1..MAX), pas
+    // juste "occs.length+1" : si un numéro intermédiaire manque déjà (ex. seule l'occurrence 2
+    // est présente, suite à une ancienne anomalie), on comble ce trou plutôt que de recréer un
+    // doublon du même suffixe (qui rendait alors la figure invisible aux compteurs suivants).
+    let nextOcc = 1;
+    while(occs.includes(nextOcc)) nextOcc++;
+    arr.push(nextOcc===1 ? figId : figId+"__r"+nextOcc);
+  }
   save(); render();
 };
 
