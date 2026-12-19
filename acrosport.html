@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-6";
+const APP_BUILD = "19/12/2026-7";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1259,13 +1259,21 @@ function render(){
   tabsHtml += `</div>`;
 
   let body = "";
-  if(n.classeActive==="__exigences__"){
-    body = renderExigences();
-  } else if(n.classeActive && n.classes[n.classeActive]){
-    const col = classColor(classIds,n.classeActive);
-    body = `<div style="--class-bg:${col.bg};--class-border:${col.border};--class-bg-l2:${lightenHex(col.bg,.25)};--class-bg-l3:${lightenHex(col.bg,.5)};--class-bg-l4:${lightenHex(col.bg,.75)};">${renderClasse(n.classes[n.classeActive])}</div>`;
-  } else {
-    body = `<div class="acc open"><div class="acc-body"><div class="emptyState">Aucune classe sélectionnée.<br>Cliquez sur « + Importer élèves / classe » pour commencer.</div></div></div>`;
+  try{
+    if(n.classeActive==="__exigences__"){
+      body = renderExigences();
+    } else if(n.classeActive && n.classes[n.classeActive]){
+      const col = classColor(classIds,n.classeActive);
+      body = `<div style="--class-bg:${col.bg};--class-border:${col.border};--class-bg-l2:${lightenHex(col.bg,.25)};--class-bg-l3:${lightenHex(col.bg,.5)};--class-bg-l4:${lightenHex(col.bg,.75)};">${renderClasse(n.classes[n.classeActive])}</div>`;
+    } else {
+      body = `<div class="acc open"><div class="acc-body"><div class="emptyState">Aucune classe sélectionnée.<br>Cliquez sur « + Importer élèves / classe » pour commencer.</div></div></div>`;
+    }
+  }catch(e){
+    // Une erreur ici laissait auparavant l'écran précédent affiché sans aucun signe visible
+    // (la donnée venait pourtant d'être enregistrée par save(), juste avant l'appel à render()) :
+    // on affiche maintenant le détail technique, à communiquer pour corriger la cause exacte.
+    console.error("Erreur d'affichage", e);
+    body = `<div class="acc open"><div class="acc-body"><div class="emptyState">⚠️ Une erreur d'affichage est survenue, mais vos données viennent bien d'être enregistrées.<br><br>Détail technique à communiquer :<br><code style="user-select:all;word-break:break-all;">${((e&&e.message)||e)+""}</code></div></div></div>`;
   }
 
   app.innerHTML = tabsHtml + body;
