@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-21";
+const APP_BUILD = "19/12/2026-22";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3172,7 +3172,7 @@ function renderEvalFinalePanel(cid,c){
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
     </div>
-    <div class="table-wrap evalResultsTable resultsTable" style="max-height:none;overflow-y:visible;border:none;border-radius:0;"><table><thead><tr>
+    <div class="table-wrap evalResultsTable resultsTable" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
     ${sortMode==='groupe'?'<th>GR</th><th>N°</th>':''}
     <th>Élève</th>
     <th>Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
