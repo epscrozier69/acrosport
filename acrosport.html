@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-23";
+const APP_BUILD = "19/12/2026-24";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2885,7 +2885,7 @@ function renderNotesSeanceTable(cid,c,s,phase,embedded){
     const att = s.attitude[e.id] || null;
     const cellTier = (cur,field)=> indispo
       ? `<td>—</td>`
-      : `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;white-space:nowrap;" onclick="App.cycleStudentField('${cid}','${s.id}','${field}','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||'—'}</td>`;
+      : `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;white-space:nowrap;" onclick="App.cycleStudentField('${cid}','${s.id}','${field}','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||''}</td>`;
     const specCell = `<td style="text-align:center;white-space:nowrap;cursor:pointer;" onclick="App.decrementSpectateur('${cid}','${s.id}','${e.id}')" title="Cliquer : -1">
       ${spectateurValue(s,e.id)}/20
       <button class="ordreBtn" onclick="event.stopPropagation();App.incrementSpectateur('${cid}','${s.id}','${e.id}')" title="Annuler / +1">↺</button>
@@ -2953,10 +2953,12 @@ function renderEvalResultsTable(cid,c,s,embedded){
   const key = "resultats_"+s.id;
   let html = embedded ? "" : sectionTitle(key,`RÉSULTATS — SÉANCE ${s.numero}`,true);
   if(!embedded && !sectionOpen(key,true)) return html;
-  const groupesAvecMembres = s.groupes.filter(g=>g.membres.length>0);
-  if(groupesAvecMembres.length===0){
-    return html + `<div class="hint">Créez des groupes ci-dessus pour voir apparaître les résultats.</div>`;
-  }
+  // on ne garde dans chaque groupe que les membres correspondant à un élève existant,
+  // pour que le rowspan corresponde toujours au nombre de lignes réellement affichées
+  const groupes = s.groupes.map(g=>({...g, membresValides: g.membres.filter(mid=>c.eleves.some(e=>e.id===mid))}));
+  const groupesAvecMembres = groupes.filter(g=>g.membresValides.length>0);
+  const groupInfo = new Map();
+  groupesAvecMembres.forEach((g,gidx)=>{ g.membresValides.forEach((mid,mi)=>groupInfo.set(mid,{gidx,mi})); });
 
   const sortKey = "resultSort_"+s.id;
   const sortMode = getActiveSubTab(sortKey,"groupe");
@@ -2967,12 +2969,19 @@ function renderEvalResultsTable(cid,c,s,embedded){
 
   s.implication = s.implication || {};
   s.attitude = s.attitude || {};
-  const cellTier = (cur,field,eid)=> `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;white-space:nowrap;" onclick="App.cycleStudentField('${cid}','${s.id}','${field}','${eid}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||'—'}</td>`;
+  const cellTier = (cur,field,eid)=> `<td class="${cur?'tdTier-'+cur:''}" style="cursor:pointer;white-space:nowrap;" onclick="App.cycleStudentField('${cid}','${s.id}','${field}','${eid}')" title="Cliquer pour changer (TB → S → F → I → vide)">${cur||''}</td>`;
 
   const specCellFor = eid => `<td style="text-align:center;white-space:nowrap;cursor:pointer;" onclick="App.decrementSpectateur('${cid}','${s.id}','${eid}')" title="Cliquer : -1">
     ${spectateurValue(s,eid)}/20
     <button class="ordreBtn" onclick="event.stopPropagation();App.incrementSpectateur('${cid}','${s.id}','${eid}')" title="Annuler / +1">↺</button>
   </td>`;
+
+  const rowSansGroupe = e => `<tr><td class="grCell">—</td><td>—</td><td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>
+    ${domains.map(()=>`<td></td>`).join("")}
+    ${cellTier(s.implication[e.id]||null,'implication',e.id)}
+    ${cellTier(s.attitude[e.id]||null,'attitude',e.id)}
+    ${specCellFor(e.id)}
+  </tr>`;
 
   html += `<div class="table-wrap evalResultsTable resultsTable" style="max-height:none;overflow-y:visible;"><table><thead><tr>
     <th>GR</th><th>N°</th><th>Nom</th>
@@ -2981,43 +2990,36 @@ function renderEvalResultsTable(cid,c,s,embedded){
   </tr></thead><tbody>`;
 
   if(sortMode==="alpha"){
-    const rows = [];
-    groupesAvecMembres.forEach((g,gidx)=>{
-      g.membres.forEach((mid,mi)=>{
-        const e = c.eleves.find(x=>x.id===mid);
-        if(e) rows.push({e,g,gidx,mi});
-      });
-    });
-    sortStudents(rows.map(r=>r.e)).forEach(sortedE=>{
-      const r = rows.find(r=>r.e.id===sortedE.id);
-      const gBg = GROUP_BG[r.gidx%GROUP_BG.length], gBorder = GROUP_BORDER[r.gidx%GROUP_BORDER.length];
-      html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};"><td class="grCell" style="background:${gBg};color:${gBorder};">${r.gidx+1}</td><td>${r.mi+1}</td><td class="nameCell" style="white-space:nowrap;">${r.e.nomPrenom}</td>`;
+    sortStudents(c.eleves).forEach(e=>{
+      const info = groupInfo.get(e.id);
+      if(!info){ html += rowSansGroupe(e); return; }
+      const gBg = GROUP_BG[info.gidx%GROUP_BG.length], gBorder = GROUP_BORDER[info.gidx%GROUP_BORDER.length];
+      html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};"><td class="grCell" style="background:${gBg};color:${gBorder};">${info.gidx+1}</td><td>${info.mi+1}</td><td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>`;
       domains.forEach(d=>{
-        const t = seanceGroupTier(s,r.e.id,d.key);
-        html += `<td class="${t?'tdTier-'+t:''}">${t||'—'}</td>`;
+        const t = seanceGroupTier(s,e.id,d.key);
+        html += `<td class="${t?'tdTier-'+t:''}">${t||''}</td>`;
       });
-      html += cellTier(s.implication[r.e.id]||null,'implication',r.e.id);
-      html += cellTier(s.attitude[r.e.id]||null,'attitude',r.e.id);
-      html += specCellFor(r.e.id);
+      html += cellTier(s.implication[e.id]||null,'implication',e.id);
+      html += cellTier(s.attitude[e.id]||null,'attitude',e.id);
+      html += specCellFor(e.id);
       html += `</tr>`;
     });
   } else {
     groupesAvecMembres.forEach((g,gidx)=>{
       const gBg = GROUP_BG[gidx%GROUP_BG.length], gBorder = GROUP_BORDER[gidx%GROUP_BORDER.length];
-      g.membres.forEach((mid,mi)=>{
+      g.membresValides.forEach((mid,mi)=>{
         const e = c.eleves.find(x=>x.id===mid);
-        if(!e) return;
         html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};${mi===0?`border-top:3px solid ${gBorder};`:''}">`;
-        if(mi===0) html += `<td class="grCell" rowspan="${g.membres.length}" style="background:${gBg};color:${gBorder};">${gidx+1}</td>`;
+        if(mi===0) html += `<td class="grCell" rowspan="${g.membresValides.length}" style="background:${gBg};color:${gBorder};">${gidx+1}</td>`;
         html += `<td>
           <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','${s.id}','${g.id}','${mid}',-1)" ${mi===0?'disabled':''} title="Monter">▲</button>
           ${mi+1}
-          <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','${s.id}','${g.id}','${mid}',1)" ${mi===g.membres.length-1?'disabled':''} title="Descendre">▼</button>
+          <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','${s.id}','${g.id}','${mid}',1)" ${mi===g.membresValides.length-1?'disabled':''} title="Descendre">▼</button>
         </td>
         <td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>`;
         domains.forEach(d=>{
           const t = seanceGroupTier(s,mid,d.key);
-          html += `<td class="${t?'tdTier-'+t:''}">${t||'—'}</td>`;
+          html += `<td class="${t?'tdTier-'+t:''}">${t||''}</td>`;
         });
         html += cellTier(s.implication[mid]||null,'implication',mid);
         html += cellTier(s.attitude[mid]||null,'attitude',mid);
@@ -3025,6 +3027,7 @@ function renderEvalResultsTable(cid,c,s,embedded){
         html += `</tr>`;
       });
     });
+    sortStudents(c.eleves).filter(e=>!groupInfo.has(e.id)).forEach(e=>{ html += rowSansGroupe(e); });
   }
   ["TB","S","F","I"].forEach(lvl=>{
     html += `<tr><td colspan="3" style="border:none;text-align:right;font-weight:700;color:var(--muted);">${lvl}</td>
