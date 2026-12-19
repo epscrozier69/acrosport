@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-3";
+const APP_BUILD = "19/12/2026-4";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -741,6 +741,15 @@ function syncRoundTrip(manual){
         syncBusy = false;
         return;
       }
+      // La navigation (onglet niveau/classe ouvert, sections repliées...) est un réglage propre à
+      // cet appareil, pas une donnée à synchroniser entre appareils : on la fige systématiquement
+      // sur l'état local, pour qu'une synchronisation en arrière-plan ne fasse jamais sauter
+      // l'écran affiché (ex. retour inattendu à l'accueil pendant la saisie).
+      merged.niveauActif = STATE.niveauActif;
+      merged.ui = STATE.ui;
+      Object.keys(merged.niveaux||{}).forEach(nk=>{
+        if(STATE.niveaux[nk]) merged.niveaux[nk].classeActive = STATE.niveaux[nk].classeActive;
+      });
       const mergedCount = countClasses(merged);
       if(mergedCount < localCount){
         const proceed = confirm("⚠️ La fusion avec les données du cloud donnerait moins de classes ("+mergedCount+") que vos données locales ("+localCount+").\n\nContinuer quand même ?\n\n(Annuler = rien n'est modifié sur cet appareil.)");
