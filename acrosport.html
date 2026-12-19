@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-2";
+const APP_BUILD = "19/12/2026-3";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -474,8 +474,8 @@ function freshState(){
     niveauActif: "4eme",
     sheetUrl: SHEET_URL_DEFAULT,
     niveaux: {
-      "4eme": { classeActive:null, classes:{}, figuresBank:[], grilleEvalImg:null, figuresTableImg:null, classColors:{} },
-      "3eme": { classeActive:null, classes:{}, figuresBank:[], grilleEvalImg:null, figuresTableImg:null, classColors:{} }
+      "4eme": { classeActive:null, classes:{}, figuresBank:[], grilleEvalImg:null, figuresTableImg:null, classColors:{}, classesSupprimeesIds:[] },
+      "3eme": { classeActive:null, classes:{}, figuresBank:[], grilleEvalImg:null, figuresTableImg:null, classColors:{}, classesSupprimeesIds:[] }
     },
     ui: { collapsed:{}, activeSubTab:{} }
   };
@@ -666,10 +666,10 @@ function mergeValue(base, a, b){
       const inA = Object.prototype.hasOwnProperty.call(a,k);
       const inB = Object.prototype.hasOwnProperty.call(b,k);
       const inBase = isPlainObject(base) && Object.prototype.hasOwnProperty.call(base,k);
-      // elevesSupprimesIds : liste de suppressions explicites d'élèves (tombstones). Toujours
-      // unie (jamais un simple choix d'un côté), pour qu'une suppression manuelle faite sur un
-      // appareil ne soit jamais perdue au profit d'une suppression faite sur l'autre appareil.
-      if(k==="elevesSupprimesIds"){
+      // elevesSupprimesIds / classesSupprimeesIds : listes de suppressions explicites (tombstones).
+      // Toujours unies (jamais un simple choix d'un côté), pour qu'une suppression manuelle faite
+      // sur un appareil ne soit jamais perdue au profit d'une suppression faite sur l'autre appareil.
+      if(k==="elevesSupprimesIds" || k==="classesSupprimeesIds"){
         out[k] = Array.from(new Set([...(inA?a[k]:[]), ...(inB?b[k]:[])]));
         return;
       }
@@ -688,6 +688,12 @@ function mergeValue(base, a, b){
     if(Array.isArray(out.eleves) && Array.isArray(out.elevesSupprimesIds) && out.elevesSupprimesIds.length>0){
       const tomb = new Set(out.elevesSupprimesIds);
       out.eleves = out.eleves.filter(e=>!tomb.has(e.id));
+    }
+    // Même principe pour la suppression explicite d'une classe entière (bouton 🗑️, onglet
+    // Élèves) : elle doit toujours l'emporter, même si l'autre appareil a ajouté une séance ou
+    // une note dans cette classe depuis la dernière synchro commune.
+    if(isPlainObject(out.classes) && Array.isArray(out.classesSupprimeesIds) && out.classesSupprimeesIds.length>0){
+      out.classesSupprimeesIds.forEach(id=>{ delete out.classes[id]; });
     }
     return out;
   }
@@ -1575,6 +1581,8 @@ App.ajouterClasseManuelle = function(){
 App.supprimerClasse = function(cid){
   const n = niveau();
   if(!confirm("Supprimer définitivement la classe « "+n.classes[cid].nom+" » et toutes ses données (élèves, séances, notes) ?")) return;
+  if(!n.classesSupprimeesIds) n.classesSupprimeesIds = [];
+  if(!n.classesSupprimeesIds.includes(cid)) n.classesSupprimeesIds.push(cid);
   delete n.classes[cid];
   if(n.classeActive===cid) n.classeActive=null;
   save(); render();
