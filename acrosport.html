@@ -348,7 +348,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-1";
+const APP_BUILD = "19/12/2026-2";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -967,6 +967,14 @@ function classeAppartientNiveau(nomClasse, niveauKey){
   const s = stripAccents(nomClasse).replace(/^[°\s]+/,"");
   return s.startsWith(digit);
 }
+// Détermine le niveau (4e/3e) où une classe importée doit être rangée d'après son nom, plutôt
+// que d'après l'onglet niveau actuellement affiché à l'écran (ex. import groupé, depuis l'onglet
+// 4e, de classes des deux niveaux via « Afficher quand même »).
+function niveauKeyForClassName(nomClasse){
+  if(classeAppartientNiveau(nomClasse,"4eme")) return "4eme";
+  if(classeAppartientNiveau(nomClasse,"3eme")) return "3eme";
+  return STATE.niveauActif;
+}
 
 function sortStudents(list){
   return [...list].sort((a,b)=>{
@@ -1401,9 +1409,9 @@ function renderImportPreview(){
 
 App.confirmImport = function(){
   if(!importPreview) return;
-  const n = niveau();
+  const sansColonneClasse = importPreview.classes.length===0;
   let selectedClasses;
-  if(importPreview.classes.length===0){
+  if(sansColonneClasse){
     const name = normalize(document.getElementById("manualClasseName").value) || "Classe 1";
     selectedClasses = [name];
     importPreview.rows.forEach(r=>r.classe = name);
@@ -1413,11 +1421,16 @@ App.confirmImport = function(){
   if(selectedClasses.length===0){ alert("Sélectionnez au moins une classe."); return; }
 
   // Prépare les ajouts/retraits sans encore rien modifier, pour pouvoir résumer et confirmer les retraits.
-  const plan = []; // {clName, clId, isNew, target, toAdd:[...], toRemove:[...]}
+  // Chaque classe est rangée dans le niveau (4e/3e) correspondant à son nom — jamais dans celui
+  // de l'onglet actuellement affiché — pour permettre d'importer en une fois des classes des
+  // deux niveaux (via « Afficher quand même ») sans les mélanger.
+  const plan = []; // {clName, niveauKey, clId, isNew, target, toAdd:[...], toRemove:[...]}
   for(const clName of selectedClasses){
-    const clId = Object.keys(n.classes).find(id=>n.classes[id].nom===clName);
+    const niveauKey = sansColonneClasse ? STATE.niveauActif : niveauKeyForClassName(clName);
+    const nv = STATE.niveaux[niveauKey];
+    const clId = Object.keys(nv.classes).find(id=>nv.classes[id].nom===clName);
     const isNew = !clId;
-    const target = isNew ? newClasseObj(clName) : n.classes[clId];
+    const target = isNew ? newClasseObj(clName) : nv.classes[clId];
     const studentsForClass = importPreview.rows.filter(r=>r.classe===clName);
     // Comparaison par "multiset" (comptage par nom) plutôt que simple présence/absence,
     // pour gérer correctement les homonymes (deux élèves de même nom dans la classe) :
@@ -1438,7 +1451,7 @@ App.confirmImport = function(){
       keptSoFar[nm] = (keptSoFar[nm]||0)+1;
       return keptSoFar[nm] > (importCounts[nm]||0);
     });
-    plan.push({ clName, clId: clId||uid("cl"), isNew, target, toAdd, toRemove });
+    plan.push({ clName, niveauKey, clId: clId||uid("cl"), isNew, target, toAdd, toRemove });
   }
 
   const removals = plan.filter(p=>p.toRemove.length>0);
@@ -1449,10 +1462,11 @@ App.confirmImport = function(){
     if(!confirm(msg)) return;
   }
 
-  let firstNewId = null;
+  const firstNewIdByNiveau = {};
   for(const p of plan){
-    if(p.isNew) n.classes[p.clId] = p.target;
-    if(!firstNewId) firstNewId = p.clId;
+    const nv = STATE.niveaux[p.niveauKey];
+    if(p.isNew) nv.classes[p.clId] = p.target;
+    if(!firstNewIdByNiveau[p.niveauKey]) firstNewIdByNiveau[p.niveauKey] = p.clId;
     for(const s of p.toAdd){
       p.target.eleves.push({ id: uid("el"), nom:s.nom, prenom:s.prenom, nomPrenom:s.nomPrenom, sexe:s.sexe||"" });
     }
@@ -1461,7 +1475,7 @@ App.confirmImport = function(){
       p.target.eleves = p.target.eleves.filter(e=>!removeIds.has(e.id));
     }
   }
-  n.classeActive = firstNewId;
+  Object.keys(firstNewIdByNiveau).forEach(nk=>{ STATE.niveaux[nk].classeActive = firstNewIdByNiveau[nk]; });
   importPreview = null;
   App.closeModal();
   save();
@@ -1566,6 +1580,21 @@ App.supprimerClasse = function(cid){
   save(); render();
 };
 
+// Corrige un classement dans le mauvais niveau (ex. classe importée par erreur dans l'onglet
+// 4e/3e qui n'est pas le sien) sans perdre les données déjà saisies (élèves, séances, notes).
+App.deplacerClasseAutreNiveau = function(cid){
+  const n = niveau();
+  const c = n.classes[cid];
+  if(!c) return;
+  const autreKey = STATE.niveauActif==="4eme" ? "3eme" : "4eme";
+  if(!confirm("Déplacer la classe « "+c.nom+" » (et toutes ses données) vers le niveau "+LEVEL_DEFAULTS[autreKey].label+" ?")) return;
+  delete n.classes[cid];
+  if(n.classeActive===cid) n.classeActive=null;
+  STATE.niveaux[autreKey].classes[cid] = c;
+  STATE.niveaux[autreKey].classeActive = cid;
+  save(); render();
+};
+
 App.ajouterEleveManuel = function(cid){
   const c = classe(cid);
   const nom = normalize(prompt("Nom de l'élève :")); if(!nom) return;
@@ -1632,6 +1661,7 @@ function renderElevesPanel(cid,c){
       <div class="row" style="margin-bottom:10px;">
         <input type="text" placeholder="🔎 Rechercher un élève..." style="min-width:220px;" oninput="App.filterEleves(this.value)">
         <button class="btn small" onclick="App.ajouterEleveManuel('${cid}')">+ Ajouter un élève</button>
+        <button class="btn small" onclick="App.deplacerClasseAutreNiveau('${cid}')" title="Si cette classe a été importée par erreur dans le mauvais niveau">↔️ Déplacer vers ${LEVEL_DEFAULTS[STATE.niveauActif==='4eme'?'3eme':'4eme'].label}</button>
         <button class="btn small danger" onclick="App.supprimerClasse('${cid}')">🗑️ Supprimer la classe</button>
       </div>
       <div id="elevesTable" style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;">
