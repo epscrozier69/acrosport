@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-10";
+const APP_BUILD = "19/12/2026-11";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -851,6 +851,19 @@ function syncRoundTrip(manual){
       }
       const localCount = countClasses(STATE);
       const ancestor = loadSyncAncestor();
+      // Le cloud renvoie parfois une copie encore en retard sur le dernier envoi déjà confirmé
+      // par cet appareil (latence de propagation côté serveur après un envoi réussi, surtout en
+      // cliquant plusieurs fois de suite). Sans cette protection, la fusion à trois interprète
+      // à tort "présent chez l'ancêtre et localement, absent du cloud" comme une suppression
+      // volontaire à respecter, et effaçait ainsi des sélections pourtant déjà envoyées avec
+      // succès (ex. figures ajoutées à un groupe qui disparaissaient quelques instants après).
+      // On ignore alors ce cycle de synchro sans rien modifier : le prochain cycle (ou le
+      // prochain envoi) retrouvera une copie à jour du cloud.
+      if(ancestor && typeof ancestor.rev==="number" && typeof remote.rev==="number" && remote.rev < ancestor.rev){
+        App.updateSyncStatus("☁️ Réponse du cloud en retard (latence serveur) — nouvelle tentative au prochain cycle.");
+        syncBusy = false;
+        return;
+      }
       let merged;
       try{ merged = mergeValue(ancestor, STATE, remote); }
       catch(e){
