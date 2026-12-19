@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-13";
+const APP_BUILD = "19/12/2026-14";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2744,7 +2744,8 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups,allo
       const lostBadge = (allowSpectateurClick && spLost>0)
         ? `<span style="display:flex;align-items:center;gap:2px;font-size:11px;color:var(--i);font-weight:700;white-space:nowrap;" title="${spLost} point(s) de spectateur perdu(s) cette séance">-${spLost}<button class="ordreBtn" onclick="App.incrementSpectateur('${cid}','${s.id}','${mid}')" title="Annuler -1 point">↺</button></span>`
         : '';
-      html += `<td class="nameCell" style="white-space:nowrap;" title="${e.nomPrenom}"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">${nameSpan}${editableGroups?`<button class="removeMember" onclick="App.retirerDuGroupe('${cid}','${s.id}','${mid}')" title="Retirer du groupe">✕</button>`:lostBadge}</span></td>`;
+      const removeBtn = editableGroups ? `<button class="removeMember" onclick="App.retirerDuGroupe('${cid}','${s.id}','${mid}')" title="Retirer du groupe">✕</button>` : '';
+      html += `<td class="nameCell" style="white-space:nowrap;" title="${e.nomPrenom}"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">${nameSpan}<span style="display:flex;align-items:center;gap:4px;">${lostBadge}${removeBtn}</span></span></td>`;
       html += figCells;
       html += pointsCell;
       domains.forEach(d=>{
