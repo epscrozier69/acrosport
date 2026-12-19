@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-14";
+const APP_BUILD = "19/12/2026-15";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2745,7 +2745,13 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups,allo
         ? `<span style="display:flex;align-items:center;gap:2px;font-size:11px;color:var(--i);font-weight:700;white-space:nowrap;" title="${spLost} point(s) de spectateur perdu(s) cette séance">-${spLost}<button class="ordreBtn" onclick="App.incrementSpectateur('${cid}','${s.id}','${mid}')" title="Annuler -1 point">↺</button></span>`
         : '';
       const removeBtn = editableGroups ? `<button class="removeMember" onclick="App.retirerDuGroupe('${cid}','${s.id}','${mid}')" title="Retirer du groupe">✕</button>` : '';
-      html += `<td class="nameCell" style="white-space:nowrap;" title="${e.nomPrenom}"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">${nameSpan}<span style="display:flex;align-items:center;gap:4px;">${lostBadge}${removeBtn}</span></span></td>`;
+      // Points spectateur restants (sur 20), affichés en permanence (pas seulement la perte de
+      // cette séance via le badge "-N" ci-dessus), pour suivre la note en direct sans avoir à
+      // aller dans l'onglet « 📝 Notes séances »/« 📝 Notes éval finale ».
+      const specPtsSub = allowSpectateurClick
+        ? `<div style="font-size:9.5px;color:var(--muted);font-weight:600;">${spectateurValue(s,mid)}/20 spectateur</div>`
+        : '';
+      html += `<td class="nameCell" style="white-space:nowrap;" title="${e.nomPrenom}"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">${nameSpan}<span style="display:flex;align-items:center;gap:4px;">${lostBadge}${removeBtn}</span></span>${specPtsSub}</td>`;
       html += figCells;
       html += pointsCell;
       domains.forEach(d=>{
