@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-11";
+const APP_BUILD = "19/12/2026-12";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2508,6 +2508,22 @@ function lastSpectateurValue(c,eid){
   const last = c.seances.reduce((max,s)=>s.numero>max.numero?s:max);
   return spectateurValue(last,eid);
 }
+// Nombre total de remarques (points perdus) cumulées sur tout le cycle : la note spectateur
+// part de 20 et ne décroît jamais que par un clic "-1", reportée telle quelle de séance en
+// séance (jamais réinitialisée à 20), donc 20 moins la dernière valeur enregistrée = le total
+// de remarques depuis le début du cycle.
+function spectateurRemarquesCycle(c,eid){
+  return 20 - lastSpectateurValue(c,eid);
+}
+// Barème final "Spectateurs" (note TB/S/F/I du cahier des charges) déduit du nombre total de
+// remarques sur le cycle : 0-1 = TB, 2-3 = S, 4-5 = F, au-delà = I.
+function spectateurTierForStudent(c,eid){
+  const n = spectateurRemarquesCycle(c,eid);
+  if(n<=1) return "TB";
+  if(n<=3) return "S";
+  if(n<=5) return "F";
+  return "I";
+}
 
 function renderFigureCell(cid,c,s,g,f){
   const v = s.validations[g.id] || {};
@@ -3115,11 +3131,11 @@ function renderEvalFinalePanel(cid,c){
       <td class="${proj?'tdTier-'+proj:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||dispText('—')}</td>
       <td class="${implShown?'tdTier-'+implShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||dispText('—')}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
       <td class="${attShown?'tdTier-'+attShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','attitudeManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${attShown||dispText('—')}${attShown&&!attManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
-      <td style="text-align:center;white-space:nowrap;">${lastSpectateurValue(c,e.id)}/20</td>
+      <td class="${!disp?'tdTier-'+spectateurTierForStudent(c,e.id):dispCell('')}" style="text-align:center;white-space:nowrap;" title="${spectateurRemarquesCycle(c,e.id)} remarque(s) sur le cycle">${dispText(spectateurTierForStudent(c,e.id))}</td>
       <td class="${echauf?'tdTier-'+echauf:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','echauffement','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${echauf||dispText('—')}</td>`;
   };
 
-  html += `<div class="hint" style="margin:14px 0 10px;">Implication et Attitude sécurité reprennent automatiquement la moyenne des séances (cliquer pour forcer une valeur manuelle). Spectateurs reprend la dernière note de séance.</div>
+  html += `<div class="hint" style="margin:14px 0 10px;">Implication et Attitude sécurité reprennent automatiquement la moyenne des séances (cliquer pour forcer une valeur manuelle). Spectateurs est déduit automatiquement du nombre total de remarques (points perdus) cumulées sur tout le cycle : 0-1 remarque = TB, 2-3 = S, 4-5 = F, au-delà = I.</div>
     <div class="row" style="margin-bottom:8px;">
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
