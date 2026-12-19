@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-16";
+const APP_BUILD = "19/12/2026-17";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3339,16 +3339,16 @@ function renderExigences(){
       <div id="cropZone"></div>
       <h4 style="font-size:12.5px;margin:14px 0 6px;color:var(--muted);">BANQUE ACTUELLE (${bank.length})</h4>
       <div class="hint" style="margin-bottom:6px;">Valeur pour l'évaluation finale déduite automatiquement du numéro dans le nom de la figure — Duos/Trios (D/T) : 1 à 4 = 🟧 1 point, 5 à 8 = 🟩 2 points, 9 à 12 = 🟢 3 points · Quatuors/Quintuors/Séries gymniques/Figures dynamiques (Q/QUIN/GYM/DY) : 1-2 = 🟧 1 point, 3-4 = 🟩 2 points, 5-6 = 🟢 3 points.</div>
-      <div class="bankGallery">
-      ${bank.map(f=>{
+      ${bankGroupedByCategory(bank).map(grp=>`<div class="bankGallery" style="margin-bottom:8px;">
+      ${grp.figs.map(f=>{
         const val = figureValeurAuto(f.nom);
         const col = val===1?'#ff9800':val===2?'#8bc34a':val===3?'#2e7d32':null;
         return `<div class="bankItem"><img src="${f.img}" style="cursor:zoom-in;" onclick="App.zoomImage('${f.img}')"><div style="font-size:11px;font-weight:600;margin-top:3px;">${f.nom}</div>
         ${col?`<div style="font-size:10px;font-weight:700;margin-top:3px;color:${col};">${val} point${val>1?'s':''}</div>`:''}
         <button class="del" onclick="App.supprimerFigureBanque('${f.id}')">✕</button></div>`;
       }).join("")}
+      </div>`).join("")}
       ${bank.length===0?'<div class="emptyState">Aucune figure enregistrée.</div>':""}
-      </div>
     </div>
   </div>
 
