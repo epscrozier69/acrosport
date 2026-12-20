@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "19/12/2026-28";
+const APP_BUILD = "20/12/2026-1";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -1695,6 +1695,46 @@ function initEvalFinale(){
     echauffement: {}
   };
 }
+// Avant ce correctif, deux appareils ouvrant chacun l'Évaluation finale d'une classe pour la
+// première fois (avant toute synchro commune) généraient chacun leurs propres ids de groupe
+// aléatoires à partir des mêmes groupes de la dernière séance (`ensureEvalFinaleGroupes`,
+// `uid("gr")`). La synchro fusionnait alors les deux par union d'id (comme deux groupes
+// différents) au lieu de les reconnaître comme identiques, doublant les groupes : l'un gardait
+// les figures déjà validées, l'autre (vide) pouvait être celui retrouvé en premier par
+// `gradingUnitKeyForStudent`/`efFigColumnsForStudent` (recherche par appartenance, pas par id),
+// faisant apparaître des figures "0/18" alors qu'elles avaient bien été validées sur l'autre
+// appareil. On fusionne ici automatiquement les groupes ayant exactement les mêmes membres, en
+// gardant les validations/figures choisies du groupe le mieux renseigné.
+function consolidateDuplicateEvalFinaleGroupes(ef){
+  if(!ef.groupes || ef.groupes.length<2) return;
+  const bySignature = new Map();
+  ef.groupes.forEach(g=>{
+    const sig = (g.membres||[]).slice().sort().join(",");
+    if(!sig) return;
+    if(!bySignature.has(sig)) bySignature.set(sig, []);
+    bySignature.get(sig).push(g);
+  });
+  const toRemove = new Set();
+  bySignature.forEach(groupList=>{
+    if(groupList.length<2) return;
+    const score = g => Object.keys(ef.validations[g.id]||{}).length;
+    groupList.sort((a,b)=>score(b)-score(a));
+    const winner = groupList[0];
+    for(let i=1;i<groupList.length;i++){
+      const loser = groupList[i];
+      const lv = ef.validations[loser.id]||{};
+      ef.validations[winner.id] = ef.validations[winner.id]||{};
+      Object.keys(lv).forEach(figId=>{ if(ef.validations[winner.id][figId]===undefined) ef.validations[winner.id][figId]=lv[figId]; });
+      delete ef.validations[loser.id];
+      const lf = ef.figuresParGroupe[loser.id]||[];
+      ef.figuresParGroupe[winner.id] = ef.figuresParGroupe[winner.id]||[];
+      lf.forEach(fid=>{ if(!ef.figuresParGroupe[winner.id].includes(fid)) ef.figuresParGroupe[winner.id].push(fid); });
+      delete ef.figuresParGroupe[loser.id];
+      toRemove.add(loser.id);
+    }
+  });
+  if(toRemove.size) ef.groupes = ef.groupes.filter(g=>!toRemove.has(g.id));
+}
 function ensureEvalFinale(c){
   c.evalFinale = c.evalFinale || initEvalFinale();
   c.evalFinale.id = c.evalFinale.id || "evalfinale";
@@ -1715,6 +1755,7 @@ function ensureEvalFinale(c){
       c.evalFinale.spectateurStart[e.id] = start;
     }
   });
+  consolidateDuplicateEvalFinaleGroupes(c.evalFinale);
   return c.evalFinale;
 }
 function ensureEvalFinaleGroupes(c){
@@ -1722,7 +1763,11 @@ function ensureEvalFinaleGroupes(c){
   if(ef.groupes.length===0 && c.seances.length>0){
     const lastSeance = c.seances.reduce((max,s)=>s.numero>max.numero?s:max);
     const presents = c.eleves.map(e=>e.id);
-    const pairs = lastSeance.groupes.map(g=>({oldId:g.id, newGroup:{id:uid("gr"), membres:g.membres.filter(id=>presents.includes(id))}}))
+    // On reprend l'id du groupe de la dernière séance tel quel (au lieu d'un id aléatoire) :
+    // cet id est déjà partagé entre tous les appareils synchronisés, donc deux appareils qui
+    // initialisent chacun l'Évaluation finale avant d'avoir synchronisé entre eux aboutissent
+    // au même id de groupe, au lieu de créer deux groupes distincts pour les mêmes élèves.
+    const pairs = lastSeance.groupes.map(g=>({oldId:g.id, newGroup:{id:g.id, membres:g.membres.filter(id=>presents.includes(id))}}))
       .filter(p=>p.newGroup.membres.length>0);
     ef.groupes = pairs.map(p=>p.newGroup);
     pairs.forEach(p=>{
