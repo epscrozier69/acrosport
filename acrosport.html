@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "20/12/2026-2";
+const APP_BUILD = "20/12/2026-3";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2772,7 +2772,7 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups,allo
 
     const v = s.validations[g.id] || {};
 
-    g.membres.forEach(mid=>{
+    g.membres.forEach((mid,mi)=>{
       const e = c.eleves.find(x=>x.id===mid); if(!e) return;
       let points = 0, touched = false;
       const figCells = figColumns.map(f=>{
@@ -2805,7 +2805,15 @@ function renderUnifiedEvalTable(cid,c,s,hideDomains,embedded,editableGroups,allo
       const specPtsSub = allowSpectateurClick
         ? `<div style="font-size:9.5px;color:var(--muted);font-weight:600;">${spectateurValue(s,mid)}/20 spectateur</div>`
         : '';
-      html += `<td class="nameCell" style="white-space:nowrap;" title="${e.nomPrenom}"><span style="display:flex;align-items:center;justify-content:space-between;gap:6px;">${nameSpan}<span style="display:flex;align-items:center;gap:4px;">${lostBadge}${removeBtn}</span></span>${specPtsSub}</td>`;
+      // Réordonner les élèves du groupe se fait ici (plutôt que dans « 📝 Notes éval finale »,
+      // où ces flèches figuraient auparavant) pour rester là où la saisie a lieu.
+      const orderBtns = editableGroups
+        ? `<span style="display:flex;flex-direction:column;align-items:center;flex-shrink:0;">
+            <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','${s.id}','${g.id}','${mid}',-1)" ${mi===0?'disabled':''} title="Monter">▲</button>
+            <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','${s.id}','${g.id}','${mid}',1)" ${mi===g.membres.length-1?'disabled':''} title="Descendre">▼</button>
+          </span>`
+        : '';
+      html += `<td class="nameCell" style="white-space:nowrap;" title="${e.nomPrenom}"><span style="display:flex;align-items:center;gap:6px;">${orderBtns}<span style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1;">${nameSpan}<span style="display:flex;align-items:center;gap:4px;">${lostBadge}${removeBtn}</span></span></span>${specPtsSub}</td>`;
       html += figCells;
       html += pointsCell;
       domains.forEach(d=>{
@@ -3197,7 +3205,7 @@ function renderEvalFinalePanel(cid,c){
   const groupesAvecMembres = ef.groupes
     .map(g=>({...g, membresValides: g.membres.filter(mid=>c.eleves.some(e=>e.id===mid))}))
     .filter(g=>g.membresValides.length>0);
-  const GR_W = 26, NUM_W = 48;
+  const GR_W = 26, NUM_W = 30;
 
   const rowCells = (e,nameBg)=>{
     const disp = isEleveDispenseGlobal(c,e.id);
@@ -3274,11 +3282,7 @@ function renderEvalFinalePanel(cid,c){
         const e = c.eleves.find(x=>x.id===mid);
         html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};${mi===0?`border-top:3px solid ${gBorder};`:''}">`;
         if(mi===0) html += `<td class="grCell" rowspan="${g.membresValides.length}" style="width:${GR_W}px;padding-left:4px;padding-right:4px;background:${gBg};color:${gBorder};">${gidx+1}</td>`;
-        html += `<td style="width:${NUM_W}px;text-align:center;">
-          <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','evalfinale','${g.id}','${mid}',-1)" ${mi===0?'disabled':''} title="Monter">▲</button>
-          ${mi+1}
-          <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','evalfinale','${g.id}','${mid}',1)" ${mi===g.membresValides.length-1?'disabled':''} title="Descendre">▼</button>
-        </td>`;
+        html += `<td style="width:${NUM_W}px;text-align:center;">${mi+1}</td>`;
         html += rowCells(e,gBg);
         html += `</tr>`;
       });
