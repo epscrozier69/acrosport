@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "20/12/2026-3";
+const APP_BUILD = "20/12/2026-4";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3249,8 +3249,8 @@ function renderEvalFinalePanel(cid,c){
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
     </div>
     <div class="table-wrap evalResultsTable resultsTable" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
-    ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;">GR</th><th style="width:${NUM_W}px;">N°</th>`:''}
-    <th>Élève</th>
+    ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:5;background:#f7f8fc;">GR</th><th style="width:${NUM_W}px;position:sticky;left:${GR_W}px;z-index:5;background:#f7f8fc;">N°</th>`:''}
+    <th${sortMode==='groupe'?` style="position:sticky;left:${GR_W+NUM_W}px;z-index:5;background:#f7f8fc;box-shadow:2px 0 5px -3px rgba(20,24,40,.3);"`:''}>Élève</th>
     <th>Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
     <th>Porteur /<br>Voltigeur</th>
     <th>Tenue</th>
@@ -3281,15 +3281,15 @@ function renderEvalFinalePanel(cid,c){
       g.membresValides.forEach((mid,mi)=>{
         const e = c.eleves.find(x=>x.id===mid);
         html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};${mi===0?`border-top:3px solid ${gBorder};`:''}">`;
-        if(mi===0) html += `<td class="grCell" rowspan="${g.membresValides.length}" style="width:${GR_W}px;padding-left:4px;padding-right:4px;background:${gBg};color:${gBorder};">${gidx+1}</td>`;
-        html += `<td style="width:${NUM_W}px;text-align:center;">${mi+1}</td>`;
+        if(mi===0) html += `<td class="grCell" rowspan="${g.membresValides.length}" style="width:${GR_W}px;padding-left:4px;padding-right:4px;background:${gBg};color:${gBorder};position:sticky;left:0;z-index:3;">${gidx+1}</td>`;
+        html += `<td style="width:${NUM_W}px;text-align:center;position:sticky;left:${GR_W}px;z-index:2;background:${gBg};">${mi+1}</td>`;
         html += rowCells(e,gBg);
         html += `</tr>`;
       });
     });
     const orphans = sorted.filter(e=>!groupesAvecMembres.some(g=>g.membresValides.includes(e.id)));
     orphans.forEach(e=>{
-      html += `<tr><td class="grCell" style="width:${GR_W}px;padding-left:4px;padding-right:4px;">—</td><td style="width:${NUM_W}px;text-align:center;">—</td>${rowCells(e,'#fff')}</tr>`;
+      html += `<tr><td class="grCell" style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:3;background:#fff;">—</td><td style="width:${NUM_W}px;text-align:center;position:sticky;left:${GR_W}px;z-index:2;background:#fff;">—</td>${rowCells(e,'#fff')}</tr>`;
     });
   }
 
