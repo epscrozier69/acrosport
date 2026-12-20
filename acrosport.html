@@ -349,7 +349,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "20/12/2026-1";
+const APP_BUILD = "20/12/2026-2";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3192,9 +3192,14 @@ function renderEvalFinalePanel(cid,c){
 
   const sortKey = "evalFinaleSort_"+cid;
   const sortMode = getActiveSubTab(sortKey,"groupe");
-  const groupesAvecMembres = ef.groupes.filter(g=>g.membres.length>0);
+  // on ne garde dans chaque groupe que les membres correspondant à un élève existant, pour que
+  // le rowspan de la colonne GR corresponde toujours au nombre de lignes réellement affichées
+  const groupesAvecMembres = ef.groupes
+    .map(g=>({...g, membresValides: g.membres.filter(mid=>c.eleves.some(e=>e.id===mid))}))
+    .filter(g=>g.membresValides.length>0);
+  const GR_W = 26, NUM_W = 48;
 
-  const rowCells = e=>{
+  const rowCells = (e,nameBg)=>{
     const disp = isEleveDispenseGlobal(c,e.id);
     const dispCell = () => disp ? 'cellDispense' : '';
     const dispText = txt => disp ? 'Dispensé' : txt;
@@ -3211,7 +3216,13 @@ function renderEvalFinalePanel(cid,c){
     const echauf = ef.echauffement[e.id] || null;
     const pts = efPointsForStudent(c,e.id);
     const noteIndiv = pts + (pv==='oui'?1:0) + (ten==='oui'?1:0);
-    return `<td class="nameCell" style="white-space:nowrap;">${e.nomPrenom}</td>
+    // en tri "Par groupe", les colonnes GR/N° précèdent Élève : elle est donc figée au défilement
+    // horizontal juste à droite d'elles plutôt qu'au tout premier rang (déjà le cas en tri
+    // Alphabétique, où elle est la première colonne).
+    const nameStyle = sortMode==='groupe'
+      ? `white-space:nowrap;position:sticky;left:${GR_W+NUM_W}px;z-index:2;background:${nameBg||'#fff'};box-shadow:2px 0 5px -3px rgba(20,24,40,.3);`
+      : `white-space:nowrap;`;
+    return `<td class="nameCell" style="${nameStyle}">${e.nomPrenom}</td>
       <td style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
       <td class="${pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
       <td class="${ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
@@ -3230,7 +3241,7 @@ function renderEvalFinalePanel(cid,c){
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
     </div>
     <div class="table-wrap evalResultsTable resultsTable" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
-    ${sortMode==='groupe'?'<th>GR</th><th>N°</th>':''}
+    ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;">GR</th><th style="width:${NUM_W}px;">N°</th>`:''}
     <th>Élève</th>
     <th>Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
     <th>Porteur /<br>Voltigeur</th>
@@ -3259,21 +3270,23 @@ function renderEvalFinalePanel(cid,c){
   } else {
     groupesAvecMembres.forEach((g,gidx)=>{
       const gBg = GROUP_BG[gidx%GROUP_BG.length], gBorder = GROUP_BORDER[gidx%GROUP_BORDER.length];
-      g.membres.forEach((mid,mi)=>{
-        const e = c.eleves.find(x=>x.id===mid); if(!e) return;
+      g.membresValides.forEach((mid,mi)=>{
+        const e = c.eleves.find(x=>x.id===mid);
         html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};${mi===0?`border-top:3px solid ${gBorder};`:''}">`;
-        if(mi===0) html += `<td class="grCell" rowspan="${g.membres.length}" style="background:${gBg};color:${gBorder};">${gidx+1}</td>`;
-        html += `<td>
+        if(mi===0) html += `<td class="grCell" rowspan="${g.membresValides.length}" style="width:${GR_W}px;padding-left:4px;padding-right:4px;background:${gBg};color:${gBorder};">${gidx+1}</td>`;
+        html += `<td style="width:${NUM_W}px;text-align:center;">
           <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','evalfinale','${g.id}','${mid}',-1)" ${mi===0?'disabled':''} title="Monter">▲</button>
           ${mi+1}
-          <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','evalfinale','${g.id}','${mid}',1)" ${mi===g.membres.length-1?'disabled':''} title="Descendre">▼</button>
+          <button class="ordreBtn" onclick="App.deplacerOrdre('${cid}','evalfinale','${g.id}','${mid}',1)" ${mi===g.membresValides.length-1?'disabled':''} title="Descendre">▼</button>
         </td>`;
-        html += rowCells(e);
+        html += rowCells(e,gBg);
         html += `</tr>`;
       });
     });
-    const orphans = sorted.filter(e=>!groupesAvecMembres.some(g=>g.membres.includes(e.id)));
-    orphans.forEach(e=>{ html += `<tr>${rowCells(e)}</tr>`; });
+    const orphans = sorted.filter(e=>!groupesAvecMembres.some(g=>g.membresValides.includes(e.id)));
+    orphans.forEach(e=>{
+      html += `<tr><td class="grCell" style="width:${GR_W}px;padding-left:4px;padding-right:4px;">—</td><td style="width:${NUM_W}px;text-align:center;">—</td>${rowCells(e,'#fff')}</tr>`;
+    });
   }
 
   html += `</tbody></table></div>`;
