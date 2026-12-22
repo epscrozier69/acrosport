@@ -336,7 +336,6 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
     <span id="saveIndicator"></span>
     <span id="syncIndicator" style="font-size:11px;opacity:.9;"></span>
     <button class="btn" id="backupReminder" style="display:none;background:#f59e0b;border-color:#d97706;color:#1f2937;font-weight:800;" onclick="App.exportData()">⚠️ Sauvegarde à faire</button>
-    <button class="btn ghost" id="fullscreenBtn" onclick="App.toggleFullscreen()" title="Utiliser tout l'écran (masque la barre d'adresse/les onglets du navigateur)">⛶ Plein écran</button>
     <button class="btn ghost" onclick="App.openProtectionModal()">🛡️ Protection</button>
     <button class="btn ghost" onclick="App.openSettingsModal()">⚙️ Paramètres</button>
     <button class="btn ghost" onclick="App.exportData()">⬇️ Exporter</button>
@@ -363,7 +362,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-11";
+const APP_BUILD = "22/12/2026-12";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3273,6 +3272,7 @@ function renderEvalFinalePanel(cid,c){
     <div class="row" style="margin-bottom:8px;">
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
+      <button class="btn small" id="fullscreenBtn" onclick="App.toggleFullscreen('notesFinaleTableWrap')" title="Afficher ce tableau en plein écran (masque le reste de la page)">⛶ Plein écran</button>
       <button class="btn small" onclick="window.print()" title="Imprimer ou enregistrer en PDF l'intégralité du tableau, sans avoir à faire défiler l'écran">🖨️ Imprimer / PDF</button>
       <button class="btn small" onclick="App.scrollNotesFinale('notesFinaleTableWrap',-220)" title="Faire défiler les colonnes de notes vers la gauche">◀</button>
       <button class="btn small" onclick="App.scrollNotesFinale('notesFinaleTableWrap',220)" title="Faire défiler les colonnes de notes vers la droite">▶</button>
@@ -3480,9 +3480,10 @@ App.scrollNotesFinale = function(elId,delta){
   const el = document.getElementById(elId);
   if(el) el.scrollBy({left:delta, behavior:'smooth'});
 };
-App.toggleFullscreen = function(){
+App.toggleFullscreen = function(elId){
   if(!document.fullscreenElement){
-    document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(()=>{});
+    const el = (elId && document.getElementById(elId)) || document.documentElement;
+    el.requestFullscreen && el.requestFullscreen().catch(()=>{});
   } else {
     document.exitFullscreen && document.exitFullscreen().catch(()=>{});
   }
