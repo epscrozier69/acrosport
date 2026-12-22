@@ -362,7 +362,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-14";
+const APP_BUILD = "22/12/2026-15";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3273,8 +3273,6 @@ function renderEvalFinalePanel(cid,c){
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
       <button class="btn small" onclick="window.print()" title="Imprimer ou enregistrer en PDF l'intégralité du tableau, sans avoir à faire défiler l'écran">🖨️ Imprimer / PDF</button>
-      <button class="btn small" onclick="App.scrollNotesFinale('notesFinaleTableWrap',-220)" title="Faire défiler les colonnes de notes vers la gauche">◀</button>
-      <button class="btn small" onclick="App.scrollNotesFinale('notesFinaleTableWrap',220)" title="Faire défiler les colonnes de notes vers la droite">▶</button>
     </div>
     <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap" id="notesFinaleTableWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
     ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:5;background:#f7f8fc;">GR</th><th style="width:${NUM_W}px;position:sticky;left:${GR_W}px;z-index:5;background:#f7f8fc;">N°</th>`:''}
@@ -3475,10 +3473,6 @@ function renderExigences(){
   return html;
 }
 
-App.scrollNotesFinale = function(elId,delta){
-  const el = document.getElementById(elId);
-  if(el) el.scrollLeft = el.scrollLeft + delta;
-};
 App.openSettingsModal = function(){
   openModal(`
     <div class="modalHead"><h3>⚙️ Paramètres de l'application</h3><button class="modalClose" onclick="App.closeModal()">✕</button></div>
