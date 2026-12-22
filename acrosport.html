@@ -362,7 +362,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-12";
+const APP_BUILD = "22/12/2026-13";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3272,7 +3272,6 @@ function renderEvalFinalePanel(cid,c){
     <div class="row" style="margin-bottom:8px;">
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
-      <button class="btn small" id="fullscreenBtn" onclick="App.toggleFullscreen('notesFinaleTableWrap')" title="Afficher ce tableau en plein écran (masque le reste de la page)">⛶ Plein écran</button>
       <button class="btn small" onclick="window.print()" title="Imprimer ou enregistrer en PDF l'intégralité du tableau, sans avoir à faire défiler l'écran">🖨️ Imprimer / PDF</button>
       <button class="btn small" onclick="App.scrollNotesFinale('notesFinaleTableWrap',-220)" title="Faire défiler les colonnes de notes vers la gauche">◀</button>
       <button class="btn small" onclick="App.scrollNotesFinale('notesFinaleTableWrap',220)" title="Faire défiler les colonnes de notes vers la droite">▶</button>
@@ -3480,20 +3479,6 @@ App.scrollNotesFinale = function(elId,delta){
   const el = document.getElementById(elId);
   if(el) el.scrollBy({left:delta, behavior:'smooth'});
 };
-App.toggleFullscreen = function(elId){
-  if(!document.fullscreenElement){
-    const el = (elId && document.getElementById(elId)) || document.documentElement;
-    el.requestFullscreen && el.requestFullscreen().catch(()=>{});
-  } else {
-    document.exitFullscreen && document.exitFullscreen().catch(()=>{});
-  }
-};
-document.addEventListener("fullscreenchange", ()=>{
-  const btn = document.getElementById("fullscreenBtn");
-  if(!btn) return;
-  btn.innerHTML = document.fullscreenElement ? "⛶ Quitter le plein écran" : "⛶ Plein écran";
-});
-
 App.openSettingsModal = function(){
   openModal(`
     <div class="modalHead"><h3>⚙️ Paramètres de l'application</h3><button class="modalClose" onclick="App.closeModal()">✕</button></div>
