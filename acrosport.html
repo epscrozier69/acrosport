@@ -361,7 +361,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-3";
+const APP_BUILD = "22/12/2026-4";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3236,6 +3236,7 @@ function renderEvalFinalePanel(cid,c){
     const echauf = ef.echauffement[e.id] || null;
     const pts = efPointsForStudent(c,e.id);
     const noteIndiv = pts + (pv==='oui'?1:0) + (ten==='oui'?1:0);
+    const noteIndivTier = noteIndiv>=17?'TB':noteIndiv>=12?'S':noteIndiv>=7?'F':'I';
     // en tri "Par groupe", les colonnes GR/N° précèdent Élève : elle est donc figée au défilement
     // horizontal juste à droite d'elles plutôt qu'au tout premier rang (déjà le cas en tri
     // Alphabétique, où elle est la première colonne).
@@ -3246,7 +3247,7 @@ function renderEvalFinalePanel(cid,c){
       <td style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
       <td class="${pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
       <td class="${ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
-      <td style="text-align:center;font-weight:800;white-space:nowrap;background:var(--brand-light);color:var(--brand-dark);">${noteIndiv%1===0?noteIndiv:noteIndiv.toFixed(1)}/20</td>
+      <td class="${disp?'cellDispense':'tdTier-'+noteIndivTier}" style="text-align:center;font-weight:800;white-space:nowrap;" title="17 ou + = TB, 12 ou + = S, 7 ou + = F, 6 ou - = I">${noteIndiv%1===0?noteIndiv:noteIndiv.toFixed(1)}/20</td>
       <td class="${liai?'tdTier-'+liai:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','liaisons','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${liai||dispText('—')}</td>
       <td class="${proj?'tdTier-'+proj:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||dispText('—')}</td>
       <td class="${implShown?'tdTier-'+implShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||dispText('—')}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
