@@ -362,7 +362,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-13";
+const APP_BUILD = "22/12/2026-14";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3477,7 +3477,7 @@ function renderExigences(){
 
 App.scrollNotesFinale = function(elId,delta){
   const el = document.getElementById(elId);
-  if(el) el.scrollBy({left:delta, behavior:'smooth'});
+  if(el) el.scrollLeft = el.scrollLeft + delta;
 };
 App.openSettingsModal = function(){
   openModal(`
