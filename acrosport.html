@@ -309,6 +309,15 @@ td.dropTarget:hover{background:var(--brand-light);}
 @media (min-width:821px){
   .notesFinaleWrap{ max-height:none !important; overflow-y:visible; }
 }
+@media print{
+  @page{ size: landscape; margin: 8mm; }
+  header.topbar, .classTabsBar, .tabsline, .subTabBar, .btn, .hint{ display:none !important; }
+  #notesFinaleTableWrap{ display:block !important; max-height:none !important; overflow:visible !important; border:none !important; margin:0 !important; }
+  #notesFinaleTableWrap table{ width:100% !important; }
+  #notesFinaleTableWrap thead{ display:table-header-group; }
+  #notesFinaleTableWrap th, #notesFinaleTableWrap td{ position:static !important; box-shadow:none !important; }
+  #notesFinaleTableWrap tr{ page-break-inside:avoid; }
+}
 footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px 0 30px;}
 </style>
 </head>
@@ -352,7 +361,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-1";
+const APP_BUILD = "22/12/2026-2";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3250,8 +3259,9 @@ function renderEvalFinalePanel(cid,c){
     <div class="row" style="margin-bottom:8px;">
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
+      <button class="btn small" onclick="window.print()" title="Imprimer ou enregistrer en PDF l'intégralité du tableau, sans avoir à faire défiler l'écran">🖨️ Imprimer / PDF</button>
     </div>
-    <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
+    <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap" id="notesFinaleTableWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
     ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:5;background:#f7f8fc;">GR</th><th style="width:${NUM_W}px;position:sticky;left:${GR_W}px;z-index:5;background:#f7f8fc;">N°</th>`:''}
     <th${sortMode==='groupe'?` style="position:sticky;left:${GR_W+NUM_W}px;z-index:5;background:#f7f8fc;box-shadow:2px 0 5px -3px rgba(20,24,40,.3);"`:''}>Élève</th>
     <th>Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
