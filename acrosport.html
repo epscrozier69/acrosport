@@ -310,12 +310,12 @@ td.dropTarget:hover{background:var(--brand-light);}
   .notesFinaleWrap{ max-height:none !important; overflow-y:visible; }
 }
 @media print{
-  @page{ size: landscape; margin: 8mm; }
+  @page{ size: landscape; margin: 5mm; }
   header.topbar, .classTabsBar, .tabsline, .subTabBar, .btn, .hint{ display:none !important; }
-  #notesFinaleTableWrap{ display:block !important; max-height:none !important; overflow:visible !important; border:none !important; margin:0 !important; }
-  #notesFinaleTableWrap table{ width:100% !important; }
+  #notesFinaleTableWrap{ display:block !important; max-height:none !important; overflow:visible !important; border:none !important; margin:0 !important; font-size:9px !important; }
+  #notesFinaleTableWrap table{ width:100% !important; table-layout:auto !important; }
   #notesFinaleTableWrap thead{ display:table-header-group; }
-  #notesFinaleTableWrap th, #notesFinaleTableWrap td{ position:static !important; box-shadow:none !important; }
+  #notesFinaleTableWrap th, #notesFinaleTableWrap td{ position:static !important; box-shadow:none !important; padding:2px 3px !important; white-space:normal !important; word-break:break-word; }
   #notesFinaleTableWrap tr{ page-break-inside:avoid; }
 }
 footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px 0 30px;}
@@ -361,7 +361,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-2";
+const APP_BUILD = "22/12/2026-3";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
