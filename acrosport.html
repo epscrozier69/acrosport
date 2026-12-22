@@ -292,6 +292,7 @@ td.dropTarget:hover{background:var(--brand-light);}
 }
 .evalResultsTable td.grCell:first-child{ background:#f7f8fc; }
 .notesFinaleWrap .colOff{ display:none; }
+.notesFinaleWrap table.colsReduced{ width:auto; }
 .tdTier-I{background:var(--i-bg);color:var(--i);font-weight:700;}
 .tdTier-F{background:var(--f-bg);color:var(--f);font-weight:700;}
 .tdTier-S{background:var(--s-bg);color:var(--s);font-weight:700;}
@@ -364,7 +365,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-16";
+const APP_BUILD = "22/12/2026-17";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3286,7 +3287,7 @@ function renderEvalFinalePanel(cid,c){
       <button class="btn small" onclick="App.setActiveSubTab('${scrollKey}','${Math.max(0,scrollOffset-1)}')" ${scrollOffset===0?'disabled':''} title="Rapprocher d'Élève la colonne de notes précédente">◀</button>
       <button class="btn small" onclick="App.setActiveSubTab('${scrollKey}','${Math.min(NB_COLS_NOTES-1,scrollOffset+1)}')" ${scrollOffset>=NB_COLS_NOTES-1?'disabled':''} title="Rapprocher d'Élève la colonne de notes suivante (masque les colonnes déjà lues)">▶</button>
     </div>
-    <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap" id="notesFinaleTableWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
+    <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap" id="notesFinaleTableWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table${scrollOffset>0?' class="colsReduced"':''}><thead><tr>
     ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:5;background:#f7f8fc;">GR</th><th style="width:${NUM_W}px;position:sticky;left:${GR_W}px;z-index:5;background:#f7f8fc;">N°</th>`:''}
     <th${sortMode==='groupe'?` style="position:sticky;left:${GR_W+NUM_W}px;z-index:5;background:#f7f8fc;box-shadow:2px 0 5px -3px rgba(20,24,40,.3);"`:''}>Élève</th>
     <th class="${colCls(0)}">Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
