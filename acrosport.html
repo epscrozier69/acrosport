@@ -362,7 +362,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-6";
+const APP_BUILD = "22/12/2026-7";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2602,6 +2602,12 @@ function spectateurTierForStudent(c,eid){
   if(n<=5) return "F";
   return "I";
 }
+// Un élève absent à toutes les séances du cycle n'a jamais pu être sanctionné (ni mérité) comme
+// spectateur : sa note par défaut (20/20, 0 remarque) donnerait "TB" à tort, alors qu'il n'a en
+// réalité jamais été évalué sur ce point.
+function spectateurJamaisEvalue(c,eid){
+  return c.seances.length>0 && c.seances.every(s=>s.absents.includes(eid));
+}
 
 function renderFigureCell(cid,c,s,g,f){
   const v = s.validations[g.id] || {};
@@ -3253,7 +3259,7 @@ function renderEvalFinalePanel(cid,c){
       <td class="${proj?'tdTier-'+proj:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||dispText('—')}</td>
       <td class="${implShown?'tdTier-'+implShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||dispText('—')}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
       <td class="${attShown?'tdTier-'+attShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','attitudeManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${attShown||dispText('—')}${attShown&&!attManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
-      <td class="${!disp?'tdTier-'+spectateurTierForStudent(c,e.id):dispCell('')}" style="text-align:center;white-space:nowrap;" title="${spectateurRemarquesCycle(c,e.id)} remarque(s) sur le cycle">${dispText(spectateurTierForStudent(c,e.id))}</td>
+      <td class="${!disp&&!spectateurJamaisEvalue(c,e.id)?'tdTier-'+spectateurTierForStudent(c,e.id):dispCell('')}" style="text-align:center;white-space:nowrap;" title="${spectateurRemarquesCycle(c,e.id)} remarque(s) sur le cycle">${spectateurJamaisEvalue(c,e.id)?'—':dispText(spectateurTierForStudent(c,e.id))}</td>
       <td class="${echauf?'tdTier-'+echauf:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','echauffement','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${echauf||dispText('—')}</td>`;
   };
 
