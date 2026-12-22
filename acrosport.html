@@ -362,7 +362,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-7";
+const APP_BUILD = "22/12/2026-8";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -2602,11 +2602,16 @@ function spectateurTierForStudent(c,eid){
   if(n<=5) return "F";
   return "I";
 }
-// Un élève absent à toutes les séances du cycle n'a jamais pu être sanctionné (ni mérité) comme
-// spectateur : sa note par défaut (20/20, 0 remarque) donnerait "TB" à tort, alors qu'il n'a en
-// réalité jamais été évalué sur ce point.
+// Un élève qui n'a jamais appartenu à un groupe (aucune séance ni l'Évaluation finale) n'a en
+// pratique jamais été présent pour être sanctionné (ni mérité) comme spectateur : sa note par
+// défaut (20/20, 0 remarque) donnerait "TB" à tort. On ne peut pas se fier au seul marquage
+// "Absent" par séance (pas toujours renseigné pour un élève qui ne vient jamais) : l'absence de
+// toute appartenance à un groupe est un signal plus fiable qu'il n'a jamais réellement participé.
 function spectateurJamaisEvalue(c,eid){
-  return c.seances.length>0 && c.seances.every(s=>s.absents.includes(eid));
+  const ef = ensureEvalFinale(c);
+  const dejaDansGroupe = c.seances.some(s=>(s.groupes||[]).some(g=>g.membres.includes(eid)))
+    || (ef.groupes||[]).some(g=>g.membres.includes(eid));
+  return !dejaDansGroupe;
 }
 
 function renderFigureCell(cid,c,s,g,f){
