@@ -291,6 +291,7 @@ td.dropTarget:hover{background:var(--brand-light);}
   background:#f7f8fc;
 }
 .evalResultsTable td.grCell:first-child{ background:#f7f8fc; }
+.notesFinaleWrap.noFige th:first-child,.notesFinaleWrap.noFige td:first-child{ position:static !important; box-shadow:none !important; }
 .tdTier-I{background:var(--i-bg);color:var(--i);font-weight:700;}
 .tdTier-F{background:var(--f-bg);color:var(--f);font-weight:700;}
 .tdTier-S{background:var(--s-bg);color:var(--s);font-weight:700;}
@@ -363,7 +364,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-9";
+const APP_BUILD = "22/12/2026-10";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3225,6 +3226,8 @@ function renderEvalFinalePanel(cid,c){
 
   const sortKey = "evalFinaleSort_"+cid;
   const sortMode = getActiveSubTab(sortKey,"groupe");
+  const figeKey = "evalFinaleFige_"+cid;
+  const colsFigees = getActiveSubTab(figeKey,"on")!=='off';
   // on ne garde dans chaque groupe que les membres correspondant à un élève existant, pour que
   // le rowspan de la colonne GR corresponde toujours au nombre de lignes réellement affichées
   const groupesAvecMembres = ef.groupes
@@ -3253,10 +3256,10 @@ function renderEvalFinalePanel(cid,c){
     // en tri "Par groupe", les colonnes GR/N° précèdent Élève : elle est donc figée au défilement
     // horizontal juste à droite d'elles plutôt qu'au tout premier rang (déjà le cas en tri
     // Alphabétique, où elle est la première colonne).
-    const nameStyle = sortMode==='groupe'
+    const nameStyle = (sortMode==='groupe'&&colsFigees)
       ? `white-space:nowrap;position:sticky;left:${GR_W+NUM_W}px;z-index:2;background:${nameBg||'#fff'};box-shadow:2px 0 5px -3px rgba(20,24,40,.3);`
       : `white-space:nowrap;`;
-    return `<td class="nameCell${sortMode==='groupe'?' nameCellSticky':''}" style="${nameStyle}">${e.nomPrenom}</td>
+    return `<td class="nameCell${(sortMode==='groupe'&&colsFigees)?' nameCellSticky':''}" style="${nameStyle}">${e.nomPrenom}</td>
       <td style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
       <td class="${pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
       <td class="${ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
@@ -3274,10 +3277,11 @@ function renderEvalFinalePanel(cid,c){
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
       <button class="btn small" onclick="window.print()" title="Imprimer ou enregistrer en PDF l'intégralité du tableau, sans avoir à faire défiler l'écran">🖨️ Imprimer / PDF</button>
+      <button class="btn small ${colsFigees?'':'primary'}" onclick="App.setActiveSubTab('${figeKey}','${colsFigees?'off':'on'}')" title="Désactiver pour faire défiler tout le tableau latéralement (y compris Élève), par exemple pour n'afficher qu'une seule colonne de notes à reporter ailleurs">${colsFigees?'📌 Colonnes figées':'🔓 Défilement libre'}</button>
     </div>
-    <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap" id="notesFinaleTableWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
-    ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:5;background:#f7f8fc;">GR</th><th style="width:${NUM_W}px;position:sticky;left:${GR_W}px;z-index:5;background:#f7f8fc;">N°</th>`:''}
-    <th${sortMode==='groupe'?` style="position:sticky;left:${GR_W+NUM_W}px;z-index:5;background:#f7f8fc;box-shadow:2px 0 5px -3px rgba(20,24,40,.3);"`:''}>Élève</th>
+    <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap${colsFigees?'':' noFige'}" id="notesFinaleTableWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
+    ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;${colsFigees?'position:sticky;left:0;z-index:5;':''}background:#f7f8fc;">GR</th><th style="width:${NUM_W}px;${colsFigees?`position:sticky;left:${GR_W}px;z-index:5;`:''}background:#f7f8fc;">N°</th>`:''}
+    <th${sortMode==='groupe'&&colsFigees?` style="position:sticky;left:${GR_W+NUM_W}px;z-index:5;background:#f7f8fc;box-shadow:2px 0 5px -3px rgba(20,24,40,.3);"`:''}>Élève</th>
     <th>Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
     <th>Porteur /<br>Voltigeur</th>
     <th>Tenue</th>
@@ -3308,15 +3312,15 @@ function renderEvalFinalePanel(cid,c){
       g.membresValides.forEach((mid,mi)=>{
         const e = c.eleves.find(x=>x.id===mid);
         html += `<tr style="background:${gBg};border-left:4px solid ${gBorder};${mi===0?`border-top:3px solid ${gBorder};`:''}">`;
-        if(mi===0) html += `<td class="grCell" rowspan="${g.membresValides.length}" style="width:${GR_W}px;padding-left:4px;padding-right:4px;background:${gBg};color:${gBorder};position:sticky;left:0;z-index:3;">${gidx+1}</td>`;
-        html += `<td style="width:${NUM_W}px;text-align:center;position:sticky;left:${GR_W}px;z-index:2;background:${gBg};">${mi+1}</td>`;
+        if(mi===0) html += `<td class="grCell" rowspan="${g.membresValides.length}" style="width:${GR_W}px;padding-left:4px;padding-right:4px;background:${gBg};color:${gBorder};${colsFigees?'position:sticky;left:0;z-index:3;':''}">${gidx+1}</td>`;
+        html += `<td style="width:${NUM_W}px;text-align:center;${colsFigees?`position:sticky;left:${GR_W}px;z-index:2;`:''}background:${gBg};">${mi+1}</td>`;
         html += rowCells(e,gBg);
         html += `</tr>`;
       });
     });
     const orphans = sorted.filter(e=>!groupesAvecMembres.some(g=>g.membresValides.includes(e.id)));
     orphans.forEach(e=>{
-      html += `<tr><td class="grCell" style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:3;background:#fff;">—</td><td style="width:${NUM_W}px;text-align:center;position:sticky;left:${GR_W}px;z-index:2;background:#fff;">—</td>${rowCells(e,'#fff')}</tr>`;
+      html += `<tr><td class="grCell" style="width:${GR_W}px;padding-left:4px;padding-right:4px;${colsFigees?'position:sticky;left:0;z-index:3;':''}background:#fff;">—</td><td style="width:${NUM_W}px;text-align:center;${colsFigees?`position:sticky;left:${GR_W}px;z-index:2;`:''}background:#fff;">—</td>${rowCells(e,'#fff')}</tr>`;
     });
   }
 
