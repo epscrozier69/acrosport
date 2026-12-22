@@ -291,6 +291,7 @@ td.dropTarget:hover{background:var(--brand-light);}
   background:#f7f8fc;
 }
 .evalResultsTable td.grCell:first-child{ background:#f7f8fc; }
+.notesFinaleWrap .colOff{ display:none; }
 .tdTier-I{background:var(--i-bg);color:var(--i);font-weight:700;}
 .tdTier-F{background:var(--f-bg);color:var(--f);font-weight:700;}
 .tdTier-S{background:var(--s-bg);color:var(--s);font-weight:700;}
@@ -317,6 +318,7 @@ td.dropTarget:hover{background:var(--brand-light);}
   #notesFinaleTableWrap table{ width:100% !important; table-layout:auto !important; }
   #notesFinaleTableWrap thead{ display:table-header-group; }
   #notesFinaleTableWrap th, #notesFinaleTableWrap td{ position:static !important; box-shadow:none !important; padding:2px 3px !important; white-space:normal !important; word-break:break-word; }
+  #notesFinaleTableWrap .colOff{ display:table-cell !important; }
   #notesFinaleTableWrap tr{ page-break-inside:avoid; }
 }
 footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px 0 30px;}
@@ -362,7 +364,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-15";
+const APP_BUILD = "22/12/2026-16";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3224,6 +3226,14 @@ function renderEvalFinalePanel(cid,c){
 
   const sortKey = "evalFinaleSort_"+cid;
   const sortMode = getActiveSubTab(sortKey,"groupe");
+  // Décalage de défilement "virtuel" des colonnes de notes : masque les N premières colonnes
+  // (Points, Porteur/Voltigeur, ...) pour rapprocher les colonnes suivantes (Liaisons,
+  // Implication, ...) de la colonne Élève figée, sans dépendre d'un débordement horizontal réel
+  // du tableau (qui peut tenir entièrement dans la largeur de l'écran).
+  const NB_COLS_NOTES = 10;
+  const scrollKey = "evalFinaleScroll_"+cid;
+  const scrollOffset = Math.min(NB_COLS_NOTES-1, Math.max(0, parseInt(getActiveSubTab(scrollKey,"0"),10)||0));
+  const colCls = idx => idx<scrollOffset ? ' colOff' : '';
   // on ne garde dans chaque groupe que les membres correspondant à un élève existant, pour que
   // le rowspan de la colonne GR corresponde toujours au nombre de lignes réellement affichées
   const groupesAvecMembres = ef.groupes
@@ -3256,16 +3266,16 @@ function renderEvalFinalePanel(cid,c){
       ? `white-space:nowrap;position:sticky;left:${GR_W+NUM_W}px;z-index:2;background:${nameBg||'#fff'};box-shadow:2px 0 5px -3px rgba(20,24,40,.3);`
       : `white-space:nowrap;`;
     return `<td class="nameCell${sortMode==='groupe'?' nameCellSticky':''}" style="${nameStyle}">${e.nomPrenom}</td>
-      <td style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
-      <td class="${pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
-      <td class="${ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':'')}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
-      <td class="${disp?'cellDispense':(noteIndivTier==='TB'||noteIndivTier==='S')?'':'tdTier-'+noteIndivTier}" style="text-align:center;font-weight:800;white-space:nowrap;${!disp&&(noteIndivTier==='TB'||noteIndivTier==='S')?`color:${noteIndivTier==='TB'?'#00e000':'var(--s)'};`:''}" title="17 ou + = TB, 12 ou + = S, 7 ou + = F, 6 ou - = I">${noteIndiv%1===0?noteIndiv:noteIndiv.toFixed(1)}/20</td>
-      <td class="${liai?'tdTier-'+liai:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','liaisons','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${liai||dispText('—')}</td>
-      <td class="${proj?'tdTier-'+proj:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||dispText('—')}</td>
-      <td class="${implShown?'tdTier-'+implShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||dispText('—')}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
-      <td class="${attShown?'tdTier-'+attShown:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','attitudeManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${attShown||dispText('—')}${attShown&&!attManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
-      <td class="${!disp&&!spectateurJamaisEvalue(c,e.id)?'tdTier-'+spectateurTierForStudent(c,e.id):dispCell('')}" style="text-align:center;white-space:nowrap;" title="${spectateurRemarquesCycle(c,e.id)} remarque(s) sur le cycle">${spectateurJamaisEvalue(c,e.id)?'—':dispText(spectateurTierForStudent(c,e.id))}</td>
-      <td class="${echauf?'tdTier-'+echauf:dispCell('')}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','echauffement','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${echauf||dispText('—')}</td>`;
+      <td class="${colCls(0)}" style="text-align:center;font-weight:800;white-space:nowrap;">${pts%1===0?pts:pts.toFixed(1)}/18</td>
+      <td class="${(pv?(pv==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':''))}${colCls(1)}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','porteurVoltigeur','${e.id}')" title="Cliquer (Oui → Non → vide)">${pv==='oui'?'Oui':pv==='non'?'Non':dispText('—')}</td>
+      <td class="${(ten?(ten==='oui'?'tdTier-S':'tdTier-I'):(disp?'cellDispense':''))}${colCls(2)}" style="cursor:pointer;" onclick="App.cycleOuiNon('${cid}','tenue','${e.id}')" title="Cliquer (Oui → Non → vide)">${ten==='oui'?'Oui':ten==='non'?'Non':dispText('—')}</td>
+      <td class="${(disp?'cellDispense':(noteIndivTier==='TB'||noteIndivTier==='S')?'':'tdTier-'+noteIndivTier)}${colCls(3)}" style="text-align:center;font-weight:800;white-space:nowrap;${!disp&&(noteIndivTier==='TB'||noteIndivTier==='S')?`color:${noteIndivTier==='TB'?'#00e000':'var(--s)'};`:''}" title="17 ou + = TB, 12 ou + = S, 7 ou + = F, 6 ou - = I">${noteIndiv%1===0?noteIndiv:noteIndiv.toFixed(1)}/20</td>
+      <td class="${(liai?'tdTier-'+liai:dispCell())}${colCls(4)}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','liaisons','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${liai||dispText('—')}</td>
+      <td class="${(proj?'tdTier-'+proj:dispCell())}${colCls(5)}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','projetCollectif','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${proj||dispText('—')}</td>
+      <td class="${(implShown?'tdTier-'+implShown:dispCell())}${colCls(6)}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','implicationManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${implShown||dispText('—')}${implShown&&!implManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
+      <td class="${(attShown?'tdTier-'+attShown:dispCell())}${colCls(7)}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','attitudeManuel','${e.id}')" title="Moyenne automatique des séances — cliquer pour forcer une valeur">${attShown||dispText('—')}${attShown&&!attManu?'<div style="font-size:8px;opacity:.65;">auto</div>':''}</td>
+      <td class="${(!disp&&!spectateurJamaisEvalue(c,e.id)?'tdTier-'+spectateurTierForStudent(c,e.id):dispCell())}${colCls(8)}" style="text-align:center;white-space:nowrap;" title="${spectateurRemarquesCycle(c,e.id)} remarque(s) sur le cycle">${spectateurJamaisEvalue(c,e.id)?'—':dispText(spectateurTierForStudent(c,e.id))}</td>
+      <td class="${(echauf?'tdTier-'+echauf:dispCell())}${colCls(9)}" style="cursor:pointer;" onclick="App.cycleEvalFinaleTier('${cid}','echauffement','${e.id}')" title="Cliquer pour changer (TB → S → F → I → vide)">${echauf||dispText('—')}</td>`;
   };
 
   html += `<div class="hint" style="margin:14px 0 10px;">Implication et Attitude sécurité reprennent automatiquement la moyenne des séances (cliquer pour forcer une valeur manuelle). Spectateurs est déduit automatiquement du nombre total de remarques (points perdus) cumulées sur tout le cycle : 0-1 remarque = TB, 2-3 = S, 4-5 = F, au-delà = I.</div>
@@ -3273,20 +3283,22 @@ function renderEvalFinalePanel(cid,c){
       <button class="btn small ${sortMode==='groupe'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','groupe')">Par groupe</button>
       <button class="btn small ${sortMode==='alpha'?'primary':''}" onclick="App.setActiveSubTab('${sortKey}','alpha')">Alphabétique</button>
       <button class="btn small" onclick="window.print()" title="Imprimer ou enregistrer en PDF l'intégralité du tableau, sans avoir à faire défiler l'écran">🖨️ Imprimer / PDF</button>
+      <button class="btn small" onclick="App.setActiveSubTab('${scrollKey}','${Math.max(0,scrollOffset-1)}')" ${scrollOffset===0?'disabled':''} title="Rapprocher d'Élève la colonne de notes précédente">◀</button>
+      <button class="btn small" onclick="App.setActiveSubTab('${scrollKey}','${Math.min(NB_COLS_NOTES-1,scrollOffset+1)}')" ${scrollOffset>=NB_COLS_NOTES-1?'disabled':''} title="Rapprocher d'Élève la colonne de notes suivante (masque les colonnes déjà lues)">▶</button>
     </div>
     <div class="table-wrap evalResultsTable resultsTable notesFinaleWrap" id="notesFinaleTableWrap" style="max-height:calc(100vh - 260px);border:none;border-radius:0;"><table><thead><tr>
     ${sortMode==='groupe'?`<th style="width:${GR_W}px;padding-left:4px;padding-right:4px;position:sticky;left:0;z-index:5;background:#f7f8fc;">GR</th><th style="width:${NUM_W}px;position:sticky;left:${GR_W}px;z-index:5;background:#f7f8fc;">N°</th>`:''}
     <th${sortMode==='groupe'?` style="position:sticky;left:${GR_W+NUM_W}px;z-index:5;background:#f7f8fc;box-shadow:2px 0 5px -3px rgba(20,24,40,.3);"`:''}>Élève</th>
-    <th>Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
-    <th>Porteur /<br>Voltigeur</th>
-    <th>Tenue</th>
-    <th>Note finale<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">capacités individuelles /20</span></th>
-    <th>Liaisons</th>
-    <th>Projet collectif</th>
-    <th>Implication</th>
-    <th>Attitude sécurité</th>
-    <th>Spectateurs</th>
-    <th>Échauffement pratique</th>
+    <th class="${colCls(0)}">Points<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">figures /18</span></th>
+    <th class="${colCls(1)}">Porteur /<br>Voltigeur</th>
+    <th class="${colCls(2)}">Tenue</th>
+    <th class="${colCls(3)}">Note finale<br><span style="font-weight:400;font-size:9.5px;color:var(--muted);text-transform:none;">capacités individuelles /20</span></th>
+    <th class="${colCls(4)}">Liaisons</th>
+    <th class="${colCls(5)}">Projet collectif</th>
+    <th class="${colCls(6)}">Implication</th>
+    <th class="${colCls(7)}">Attitude sécurité</th>
+    <th class="${colCls(8)}">Spectateurs</th>
+    <th class="${colCls(9)}">Échauffement pratique</th>
   </tr></thead><tbody>`;
 
   if(sortMode==='alpha'){
