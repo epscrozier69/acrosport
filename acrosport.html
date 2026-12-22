@@ -336,6 +336,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
     <span id="saveIndicator"></span>
     <span id="syncIndicator" style="font-size:11px;opacity:.9;"></span>
     <button class="btn" id="backupReminder" style="display:none;background:#f59e0b;border-color:#d97706;color:#1f2937;font-weight:800;" onclick="App.exportData()">⚠️ Sauvegarde à faire</button>
+    <button class="btn ghost" id="fullscreenBtn" onclick="App.toggleFullscreen()" title="Utiliser tout l'écran (masque la barre d'adresse/les onglets du navigateur)">⛶ Plein écran</button>
     <button class="btn ghost" onclick="App.openProtectionModal()">🛡️ Protection</button>
     <button class="btn ghost" onclick="App.openSettingsModal()">⚙️ Paramètres</button>
     <button class="btn ghost" onclick="App.exportData()">⬇️ Exporter</button>
@@ -362,7 +363,7 @@ footer.app-foot{text-align:center;color:var(--muted);font-size:11px;padding:16px
 
 // Date (JJ/MM/AAAA) de la dernière mise à jour publiée sur GitHub, suivie du n° de mise à jour du jour (-1, -2...).
 // À incrémenter manuellement à chaque nouveau push GitHub le même jour, ou à remplacer par la nouvelle date sinon.
-const APP_BUILD = "22/12/2026-8";
+const APP_BUILD = "22/12/2026-9";
 
 /* =========================================================================
    DONNEES PAR DEFAUT (barèmes / critères issus du cahier des charges)
@@ -3472,6 +3473,19 @@ function renderExigences(){
 `;
   return html;
 }
+
+App.toggleFullscreen = function(){
+  if(!document.fullscreenElement){
+    document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(()=>{});
+  } else {
+    document.exitFullscreen && document.exitFullscreen().catch(()=>{});
+  }
+};
+document.addEventListener("fullscreenchange", ()=>{
+  const btn = document.getElementById("fullscreenBtn");
+  if(!btn) return;
+  btn.innerHTML = document.fullscreenElement ? "⛶ Quitter le plein écran" : "⛶ Plein écran";
+});
 
 App.openSettingsModal = function(){
   openModal(`
